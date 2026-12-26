@@ -2,6 +2,20 @@
 
 A structured, high-contrast grid watchface built for **Pebble Time 2** (`emery`, 200×228, 64-color) and **Pebble 2 Duo** (`flint`, 144×168, 1-bit B&W) using the modern **Pebble SDK 4.44+ Plugin System** (`manifestVersion: 2`).
 
+## Screenshots
+
+### Pebble Time 2 (`emery` — 200×228, 64-color)
+
+| Dark Mode (Day / Rain / Sunset) | Light Mode (Night / Snow / Sunrise) | Timeline Quick View |
+| :---: | :---: | :---: |
+| ![Pebble Time 2 Dark](screenshots/pebble-time-2-dark.png) | ![Pebble Time 2 Light](screenshots/pebble-time-2-light.png) | ![Pebble Time 2 Quick View](screenshots/pebble-time-2-quickview.png) |
+
+### Pebble 2 Duo (`flint` — 144×168, 1-bit B&W)
+
+| Dark Mode | Light Mode |
+| :---: | :---: |
+| ![Pebble 2 Duo Dark](screenshots/pebble-2-duo-dark.png) | ![Pebble 2 Duo Light](screenshots/pebble-2-duo-light.png) |
+
 ## Layout
 
 1. **Header**: Date (`FRI, 25 DEC`), unboxed **Phone Battery** (via `phone/phone_state` plugin), and **Watch Battery** (via `BatteryStateService`), with charging bolt indicators and low-battery color accents.
