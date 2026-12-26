@@ -1,0 +1,17 @@
+# Pebble SDK build artifacts
+build/
+.waf*
+.lock-waf*
+*.pbw
+compile_commands.json
+
+# Node / dependencies
+node_modules/
+npm-debug.log*
+
+# macOS / Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/

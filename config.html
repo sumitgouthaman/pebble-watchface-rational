@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rational Settings</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f6f7;
+      --card: #ffffff;
+      --border: rgba(128, 128, 128, 0.25);
+      --text: #111114;
+      --muted: #666670;
+      --accent: #ff5500;
+      --danger: #d93025;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111114;
+        --card: #1c1c21;
+        --border: rgba(255, 255, 255, 0.14);
+        --text: #f4f4f6;
+        --muted: #9a9aa6;
+        --accent: #ff6b1a;
+        --danger: #ff5c5c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 16px 36px;
+      font: 15px/1.4 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header { margin-bottom: 16px; }
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 4px;
+    }
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    .field { margin-bottom: 12px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 5px 0 0;
+    }
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 10px 11px;
+      font: inherit;
+      font-size: 15px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+    }
+    .toggle-row span {
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+      flex: 0 0 auto;
+    }
+    .subhead {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .subhead:first-of-type {
+      padding-top: 0;
+      border-top: none;
+    }
+    .hidden { display: none; }
+    .danger-btn {
+      width: 100%;
+      padding: 12px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid var(--danger);
+      background: transparent;
+      color: var(--danger);
+      cursor: pointer;
+    }
+    .pill {
+      display: inline-block;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 85, 0, 0.14);
+      color: var(--accent);
+      font-weight: 600;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rational <span class="pill" id="liveBadge">Syncing</span></h1>
+    <p class="status" id="status">Connecting to watchface…</p>
+  </header>
+
+  <section class="card">
+    <h2>Appearance</h2>
+    <div class="field">
+      <label for="themeMode">Theme Mode</label>
+      <select id="themeMode">
+        <option value="0">Auto Reverse (Dark day / Light night)</option>
+        <option value="1">Auto (Light day / Dark night)</option>
+        <option value="2">Always Dark</option>
+        <option value="3">Always Light</option>
+      </select>
+      <p class="hint">Auto modes switch at your local sunrise and sunset times.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Weather</h2>
+    <div class="field">
+      <label for="locationId">Weather Location</label>
+      <select id="locationId">
+        <option value="">Primary (Auto)</option>
+      </select>
+      <p class="hint">Locations and °F / °C units come from your Pebble app Weather &amp; Preferences plugins.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Secondary Clocks (Row 3)</h2>
+
+    <div class="subhead">Left Clock (Slot 1)</div>
+    <div class="field grid2">
+      <div>
+        <label for="tz1Label">Label</label>
+        <input type="text" id="tz1Label" maxlength="5" placeholder="UTC">
+      </div>
+      <div>
+        <label for="tz1Is24h">Format</label>
+        <select id="tz1Is24h">
+          <option value="1">24-hour (00:25)</option>
+          <option value="0">12-hour (12:25a)</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="tz1Zone">Time Zone</label>
+      <select id="tz1Zone"></select>
+    </div>
+    <div class="field hidden" id="tz1CustomRow">
+      <label for="tz1Offset">Custom UTC Offset (minutes east of UTC)</label>
+      <input type="number" id="tz1Offset" min="-720" max="840" step="15" value="0">
+      <p class="hint">Examples: 0 for UTC, 330 for IST (+5:30), -480 for PST (-8:00).</p>
+    </div>
+
+    <div class="subhead">Middle Clock (Slot 2)</div>
+    <div class="field grid2">
+      <div>
+        <label for="tz2Label">Label</label>
+        <input type="text" id="tz2Label" maxlength="5" placeholder="IST">
+      </div>
+      <div>
+        <label for="tz2Is24h">Format</label>
+        <select id="tz2Is24h">
+          <option value="0">12-hour (5:55a)</option>
+          <option value="1">24-hour (05:55)</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="tz2Zone">Time Zone</label>
+      <select id="tz2Zone"></select>
+    </div>
+    <div class="field hidden" id="tz2CustomRow">
+      <label for="tz2Offset">Custom UTC Offset (minutes east of UTC)</label>
+      <input type="number" id="tz2Offset" min="-720" max="840" step="15" value="330">
+      <p class="hint">Examples: 330 for IST (+5:30), 540 for JST (+9:00), -300 for EST (-5:00).</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Alerts</h2>
+    <label class="toggle-row">
+      <span>Vibrate on Bluetooth disconnect</span>
+      <input type="checkbox" id="btVibe">
+    </label>
+  </section>
+
+  <button type="button" class="danger-btn" id="resetBtn">Reset to Defaults</button>
+
+  <script>
+    var ZONES = [
+      { id: 'UTC', label: 'UTC (UTC+0)', defaultLabel: 'UTC', fallbackOffset: 0 },
+      { id: 'Asia/Kolkata', label: 'India — IST (UTC+5:30)', defaultLabel: 'IST', fallbackOffset: 330 },
+      { id: 'America/Los_Angeles', label: 'US Pacific (Los Angeles)', defaultLabel: 'PT', fallbackOffset: -480 },
+      { id: 'America/Denver', label: 'US Mountain (Denver)', defaultLabel: 'MT', fallbackOffset: -420 },
+      { id: 'America/Chicago', label: 'US Central (Chicago)', defaultLabel: 'CT', fallbackOffset: -360 },
+      { id: 'America/New_York', label: 'US Eastern (New York)', defaultLabel: 'ET', fallbackOffset: -300 },
+      { id: 'Europe/London', label: 'UK (London)', defaultLabel: 'LON', fallbackOffset: 0 },
+      { id: 'Europe/Berlin', label: 'Central Europe (Berlin/Paris)', defaultLabel: 'CET', fallbackOffset: 60 },
+      { id: 'Asia/Dubai', label: 'Gulf (Dubai)', defaultLabel: 'DXB', fallbackOffset: 240 },
+      { id: 'Asia/Singapore', label: 'Singapore / Hong Kong', defaultLabel: 'SGT', fallbackOffset: 480 },
+      { id: 'Asia/Tokyo', label: 'Japan (Tokyo)', defaultLabel: 'JST', fallbackOffset: 540 },
+      { id: 'Australia/Sydney', label: 'Australia (Sydney)', defaultLabel: 'SYD', fallbackOffset: 600 },
+      { id: 'Pacific/Auckland', label: 'New Zealand (Auckland)', defaultLabel: 'NZ', fallbackOffset: 720 },
+      { id: 'CUSTOM', label: 'Custom UTC offset…', defaultLabel: '', fallbackOffset: 0 }
+    ];
+
+    var ready = false;
+    var saveTimer = null;
+
+    function el(id) { return document.getElementById(id); }
+
+    function populateZones(selectEl) {
+      selectEl.innerHTML = '';
+      for (var i = 0; i < ZONES.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = ZONES[i].id;
+        opt.textContent = ZONES[i].label;
+        selectEl.appendChild(opt);
+      }
+    }
+
+    function populateLocations(locations, selectedId) {
+      var selectEl = el('locationId');
+      selectEl.innerHTML = '';
+      var autoOpt = document.createElement('option');
+      autoOpt.value = '';
+      autoOpt.textContent = 'Primary (Auto)';
+      selectEl.appendChild(autoOpt);
+      if (locations && locations.length) {
+        for (var i = 0; i < locations.length; i++) {
+          var loc = locations[i];
+          var opt = document.createElement('option');
+          opt.value = loc.id;
+          opt.textContent = loc.name + (loc.current ? ' (Current)' : '');
+          selectEl.appendChild(opt);
+        }
+      }
+      selectEl.value = selectedId || '';
+      if (selectEl.value !== (selectedId || '')) {
+        selectEl.value = '';
+      }
+    }
+
+    function syncCustomVisibility() {
+      el('tz1CustomRow').className = el('tz1Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
+      el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
+    }
+
+    function applyState(state) {
+      var s = state.settings;
+      el('themeMode').value = String(s.themeMode);
+      el('btVibe').checked = !!s.btVibe;
+      populateLocations(state.locations || [], s.locationId || '');
+
+      el('tz1Label').value = s.tz1.label || 'UTC';
+      el('tz1Is24h').value = s.tz1.is24h ? '1' : '0';
+      el('tz1Zone').value = s.tz1.zone || 'UTC';
+      el('tz1Offset').value = String(s.tz1.offsetMin || 0);
+
+      el('tz2Label').value = s.tz2.label || 'IST';
+      el('tz2Is24h').value = s.tz2.is24h ? '1' : '0';
+      el('tz2Zone').value = s.tz2.zone || 'Asia/Kolkata';
+      el('tz2Offset').value = String(s.tz2.offsetMin || 330);
+
+      syncCustomVisibility();
+    }
+
+    function collectSettings() {
+      var tz1Off = parseInt(el('tz1Offset').value, 10);
+      var tz2Off = parseInt(el('tz2Offset').value, 10);
+      return {
+        themeMode: parseInt(el('themeMode').value, 10) || 0,
+        btVibe: el('btVibe').checked ? 1 : 0,
+        locationId: el('locationId').value || '',
+        tz1: {
+          label: (el('tz1Label').value || 'UTC').trim().toUpperCase().slice(0, 5) || 'UTC',
+          zone: el('tz1Zone').value || 'UTC',
+          offsetMin: isNaN(tz1Off) ? 0 : Math.max(-720, Math.min(840, tz1Off)),
+          is24h: el('tz1Is24h').value === '1' ? 1 : 0
+        },
+        tz2: {
+          label: (el('tz2Label').value || 'IST').trim().toUpperCase().slice(0, 5) || 'IST',
+          zone: el('tz2Zone').value || 'Asia/Kolkata',
+          offsetMin: isNaN(tz2Off) ? 330 : Math.max(-720, Math.min(840, tz2Off)),
+          is24h: el('tz2Is24h').value === '1' ? 1 : 0
+        }
+      };
+    }
+
+    function pushSettings() {
+      if (!ready || !window.Pebble) return;
+      el('liveBadge').textContent = 'Saving…';
+      var settings = collectSettings();
+      Pebble.sendMessage('pkjs', { type: 'saveSettings', settings: settings }).then(function () {
+        el('liveBadge').textContent = 'Saved';
+        el('status').textContent = 'Changes apply to your watch immediately.';
+      }, function () {
+        el('liveBadge').textContent = 'Error';
+        el('status').textContent = 'Could not reach watchface.';
+      });
+    }
+
+    function schedulePush() {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(pushSettings, 150);
+    }
+
+    function onZoneChanged(zoneEl, labelEl, offsetEl) {
+      var val = zoneEl.value;
+      for (var i = 0; i < ZONES.length; i++) {
+        if (ZONES[i].id === val) {
+          if (ZONES[i].defaultLabel) {
+            labelEl.value = ZONES[i].defaultLabel;
+          }
+          offsetEl.value = String(ZONES[i].fallbackOffset);
+          break;
+        }
+      }
+      syncCustomVisibility();
+      schedulePush();
+    }
+
+    populateZones(el('tz1Zone'));
+    populateZones(el('tz2Zone'));
+
+    el('themeMode').addEventListener('change', schedulePush);
+    el('locationId').addEventListener('change', schedulePush);
+    el('btVibe').addEventListener('change', schedulePush);
+    el('tz1Label').addEventListener('input', schedulePush);
+    el('tz1Is24h').addEventListener('change', schedulePush);
+    el('tz1Offset').addEventListener('input', schedulePush);
+    el('tz1Zone').addEventListener('change', function () {
+      onZoneChanged(el('tz1Zone'), el('tz1Label'), el('tz1Offset'));
+    });
+    el('tz2Label').addEventListener('input', schedulePush);
+    el('tz2Is24h').addEventListener('change', schedulePush);
+    el('tz2Offset').addEventListener('input', schedulePush);
+    el('tz2Zone').addEventListener('change', function () {
+      onZoneChanged(el('tz2Zone'), el('tz2Label'), el('tz2Offset'));
+    });
+
+    el('resetBtn').addEventListener('click', function () {
+      if (!ready || !window.Pebble) return;
+      Pebble.sendMessage('pkjs', { type: 'resetDefaults' }).then(function (state) {
+        applyState(state);
+        el('liveBadge').textContent = 'Reset';
+        el('status').textContent = 'Restored default settings.';
+      });
+    });
+
+    if (window.Pebble && Pebble.addEventListener) {
+      Pebble.addEventListener('ready', function (event) {
+        if (event && event.target && event.target !== 'pkjs') return;
+        Pebble.sendMessage('pkjs', { type: 'getState' }).then(function (state) {
+          ready = true;
+          applyState(state);
+          el('liveBadge').textContent = 'Live';
+          el('status').textContent = 'Changes apply to your watch immediately.';
+        }, function () {
+          el('liveBadge').textContent = 'Offline';
+          el('status').textContent = 'Waiting for watchface connection…';
+        });
+      });
+    } else {
+      el('liveBadge').textContent = 'Preview';
+      el('status').textContent = 'Open this page from the Pebble mobile app to sync settings.';
+    }
+  </script>
+</body>
+</html>

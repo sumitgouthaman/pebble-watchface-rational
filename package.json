@@ -1,0 +1,63 @@
+{
+  "name": "rational",
+  "author": "Sumit",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Rational",
+    "uuid": "8df51933-f873-4368-a4ab-0bc5c1426331",
+    "sdkVersion": "3",
+    "manifestVersion": 2,
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery",
+      "flint"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "configPage": "config.html",
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show local weather, forecast, and sunrise/sunset times",
+        "required": true
+      }
+    ],
+    "messageKeys": [
+      "Temp",
+      "FeelsLike",
+      "TempHigh",
+      "TempLow",
+      "CondCode",
+      "PrecipPct",
+      "PrecipSnow",
+      "PrecipSub",
+      "UvIndex",
+      "SunriseToday",
+      "SunsetToday",
+      "SunriseNext",
+      "PhoneBatt",
+      "PhoneCharging",
+      "ThemeMode",
+      "BtVibe",
+      "Tz1Label",
+      "Tz1Offset",
+      "Tz1Is24h",
+      "Tz2Label",
+      "Tz2Offset",
+      "Tz2Is24h",
+      "WatchReady"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

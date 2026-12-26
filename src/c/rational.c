@@ -1,0 +1,741 @@
+#include <pebble.h>
+#include <string.h>
+#include "model.h"
+#include "theme.h"
+#include "icons.h"
+#include "clock_font.h"
+
+static Window *s_window;
+static Layer *s_canvas_layer;
+static RationalState s_state;
+static AppTimer *s_ready_timer;
+
+static const char *const WDAYS[7] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+static const char *const MONTHS[12] = {
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
+};
+
+#if defined(PBL_PLATFORM_EMERY)
+  #define SCREEN_W      200
+  #define SCREEN_H      228
+  #define BAND1_H       26
+  #define BAND2_Y       27
+  #define BAND2_H_FULL  104
+  #define BAND3_H       36
+  #define BAND4_H       59
+  #define COL_X1        72
+  #define COL_X2        136
+  #define IS_LARGE      true
+#else
+  #define SCREEN_W      144
+  #define SCREEN_H      168
+  #define BAND1_H       22
+  #define BAND2_Y       23
+  #define BAND2_H_FULL  60
+  #define BAND3_H       33
+  #define BAND4_H       50
+  #define COL_X1        52
+  #define COL_X2        98
+  #define IS_LARGE      false
+#endif
+
+// ---------------------------------------------------------------- formatting helpers
+
+static void format_short_time(const struct tm *tm_val, bool is_24h, char *buf, size_t len) {
+  if (!tm_val) {
+    snprintf(buf, len, "--:--");
+    return;
+  }
+  if (is_24h) {
+    snprintf(buf, len, "%02d:%02d", tm_val->tm_hour, tm_val->tm_min);
+  } else {
+    int h = tm_val->tm_hour % 12;
+    if (h == 0) h = 12;
+    char ap = (tm_val->tm_hour >= 12) ? 'p' : 'a';
+    snprintf(buf, len, "%d:%02d%c", h, tm_val->tm_min, ap);
+  }
+}
+
+static void format_tz_time(time_t utc_now, int16_t offset_min, bool is_24h, char *buf, size_t len) {
+  time_t shifted = utc_now + (time_t)offset_min * 60;
+  struct tm *t = gmtime(&shifted);
+  format_short_time(t, is_24h, buf, len);
+}
+
+static void format_batt_text(int pct, bool disconnected, bool omit_percent, char *buf, size_t len) {
+  if (disconnected || pct < 0) {
+    snprintf(buf, len, "--");
+  } else if (omit_percent) {
+    snprintf(buf, len, "%d", pct);
+  } else {
+    snprintf(buf, len, "%d%%", pct);
+  }
+}
+
+// ---------------------------------------------------------------- drawing bands
+
+static int draw_battery_widget_right(GContext *ctx, int right_x, bool is_phone, int pct, bool charging,
+                                     bool disconnected, const RationalPalette *pal) {
+  GColor col = theme_battery_color(pal, pct, charging, disconnected);
+  GFont f_batt = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+
+  char buf[8];
+  format_batt_text(pct, disconnected, !IS_LARGE, buf, sizeof(buf));
+  GSize t_sz = graphics_text_layout_get_content_size(
+      buf, f_batt, GRect(0, 0, 48, 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+
+  int icon_w = IS_LARGE ? 7 : 5;
+  int gap = IS_LARGE ? 3 : 2;
+  int total_w = icon_w + gap + t_sz.w;
+  int start_x = right_x - total_w;
+
+  int icon_y = IS_LARGE ? 7 : 6;
+  int text_y = IS_LARGE ? 4 : 2;
+
+  if (is_phone) {
+    icons_draw_phone(ctx, start_x, icon_y, IS_LARGE, col, charging, pal->bg);
+  } else {
+    icons_draw_watch(ctx, start_x, icon_y, IS_LARGE, col, charging, pal->bg);
+  }
+
+  graphics_context_set_text_color(ctx, col);
+  graphics_draw_text(ctx, buf, f_batt, GRect(start_x + icon_w + gap, text_y, t_sz.w + 2, 18),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  return start_x;
+}
+
+static void draw_band1_header(GContext *ctx, const struct tm *local, const RationalPalette *pal) {
+  char date_buf[20];
+  if (local && local->tm_wday >= 0 && local->tm_wday < 7 && local->tm_mon >= 0 && local->tm_mon < 12) {
+    snprintf(date_buf, sizeof(date_buf), "%s, %d %s", WDAYS[local->tm_wday], local->tm_mday, MONTHS[local->tm_mon]);
+  } else {
+    snprintf(date_buf, sizeof(date_buf), "---, -- ---");
+  }
+
+  int right_margin = IS_LARGE ? 5 : 3;
+  int widget_gap = IS_LARGE ? 8 : 5;
+  int watch_left = draw_battery_widget_right(ctx, SCREEN_W - right_margin, false,
+                                             s_state.watch_batt.charge_percent,
+                                             s_state.watch_batt.is_charging, false, pal);
+
+  bool phone_disc = !s_state.bt_connected;
+  int phone_left = draw_battery_widget_right(ctx, watch_left - widget_gap, true,
+                                             s_state.weather.phone_batt,
+                                             s_state.weather.phone_charging != 0, phone_disc, pal);
+
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  int date_x = 5;
+  int date_y = 1;
+  int date_h = 24;
+#else
+  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int date_x = 3;
+  int date_y = 2;
+  int date_h = 18;
+#endif
+  int date_w = phone_left - date_x - 3;
+  if (date_w < 20) date_w = 20;
+
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, date_buf, f_date, GRect(date_x, date_y, date_w, date_h),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+}
+
+static void draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
+  char time_buf[8];
+  const char *ampm = "AM";
+
+  if (local) {
+    int h = local->tm_hour % 12;
+    if (h == 0) h = 12;
+    snprintf(time_buf, sizeof(time_buf), "%d:%02d", h, local->tm_min);
+    ampm = (local->tm_hour >= 12) ? "PM" : "AM";
+  } else {
+    snprintf(time_buf, sizeof(time_buf), "--:--");
+  }
+
+  bool is_four_digit = (strlen(time_buf) >= 5);
+
+#if defined(PBL_PLATFORM_EMERY)
+  int v_pad = 5;
+  int digit_h = band2_h - v_pad * 2;
+  if (digit_h < 48) digit_h = 48;
+
+  BoxyFontMetrics m = {
+    .digit_h = digit_h,
+    .digit_w = is_four_digit ? 36 : 40,
+    .stroke  = (digit_h >= 84) ? 10 : 9,
+    .gap     = is_four_digit ? 7 : 9,
+    .colon_w = 8,
+    .one_pad = is_four_digit ? 2 : 4
+  };
+  int ampm_x = 171;
+  int ampm_w = 26;
+  int ampm_y = BAND2_Y + band2_h - 23;
+  GFont f_ampm = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+#else
+  int v_pad = 4;
+  int digit_h = band2_h - v_pad * 2;
+  if (digit_h < 32) digit_h = 32;
+
+  BoxyFontMetrics m = {
+    .digit_h = digit_h,
+    .digit_w = is_four_digit ? 23 : 26,
+    .stroke  = 6,
+    .gap     = is_four_digit ? 5 : 6,
+    .colon_w = 5,
+    .one_pad = is_four_digit ? 2 : 3
+  };
+  int ampm_x = 122;
+  int ampm_w = 20;
+  int ampm_y = BAND2_Y + band2_h - 17;
+  GFont f_ampm = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+#endif
+
+  int total_w = clock_font_measure_width(time_buf, &m);
+  int centered_x = (SCREEN_W - total_w) / 2;
+  int max_right = ampm_x - 3;
+  int time_x = (centered_x + total_w <= max_right) ? centered_x : ((max_right - total_w) / 2);
+  if (time_x < 3) time_x = 3;
+  int time_y = BAND2_Y + (band2_h - m.digit_h) / 2;
+
+  clock_font_draw_time(ctx, time_buf, time_x, time_y, &m, pal->fg);
+
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, ampm, f_ampm, GRect(ampm_x, ampm_y, ampm_w, 20),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+}
+
+static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const RationalPalette *pal) {
+  char tz1_buf[10];
+  char tz2_buf[10];
+  char sun_buf[10];
+
+  format_tz_time(now, s_state.settings.tz1_offset_min, s_state.settings.tz1_is_24h != 0, tz1_buf, sizeof(tz1_buf));
+  format_tz_time(now, s_state.settings.tz2_offset_min, s_state.settings.tz2_is_24h != 0, tz2_buf, sizeof(tz2_buf));
+
+  bool is_sunset = true;
+  time_t sun_time = 0;
+  bool has_sun = model_next_sun_event(&s_state, now, &is_sunset, &sun_time);
+  if (has_sun) {
+    struct tm *sun_tm = localtime(&sun_time);
+    format_short_time(sun_tm, false, sun_buf, sizeof(sun_buf));
+  } else {
+    snprintf(sun_buf, sizeof(sun_buf), "--:--");
+  }
+
+  int col1_x = 0,          col1_w = COL_X1;
+  int col2_x = COL_X1 + 1, col2_w = COL_X2 - COL_X1 - 1;
+  int col3_x = COL_X2 + 1, col3_w = SCREEN_W - COL_X2 - 1;
+
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_lbl = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  GFont f_val = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  int lbl_y = band3_y - 1;
+  int val_y = band3_y + 13;
+#else
+  GFont f_lbl = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  GFont f_val = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int lbl_y = band3_y - 1;
+  int val_y = band3_y + 14;
+#endif
+
+  // Col 1: TZ1 (default UTC)
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, s_state.settings.tz1_label, f_lbl, GRect(col1_x, lbl_y, col1_w, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, tz1_buf, f_val, GRect(col1_x, val_y, col1_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // Col 2: TZ2 (default IST)
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, s_state.settings.tz2_label, f_lbl, GRect(col2_x, lbl_y, col2_w, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, tz2_buf, f_val, GRect(col2_x, val_y, col2_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // Col 3: Sunset / Sunrise
+  const char *sun_lbl = has_sun ? (is_sunset ? "SET" : "RISE") : "SUN";
+  GSize sun_lbl_sz = graphics_text_layout_get_content_size(
+      sun_lbl, f_lbl, GRect(0, 0, col3_w, 16),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int icon_w = 11;
+  int gap = 2;
+  int total_w = icon_w + gap + sun_lbl_sz.w;
+  int gx = col3_x + (col3_w - total_w) / 2;
+
+  icons_draw_sun_event(ctx, gx, lbl_y + 4, is_sunset, pal->sun_accent, pal->bg);
+  graphics_context_set_text_color(ctx, pal->sun_accent);
+  graphics_draw_text(ctx, sun_lbl, f_lbl, GRect(gx + icon_w + gap, lbl_y, sun_lbl_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, sun_buf, f_val, GRect(col3_x, val_y, col3_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
+
+static void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const RationalPalette *pal) {
+  const RationalWeather *w = &s_state.weather;
+  bool is_night = !model_is_daytime(&s_state, now);
+
+  int col1_x = 0,          col1_w = COL_X1;
+  int col2_x = COL_X1 + 1, col2_w = COL_X2 - COL_X1 - 1;
+  int col3_x = COL_X2 + 1, col3_w = SCREEN_W - COL_X2 - 1;
+
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_hdr  = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  GFont f_big  = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+  GFont f_sub  = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int w_icon_sz = 16;
+  int temp_y    = band4_y - 4;
+  int fl_y      = band4_y + 22;
+  int hl_y      = band4_y + 39;
+  int hdr_y     = band4_y + 0;
+  int big_y     = band4_y + 13;
+  int sub_y     = band4_y + 39;
+#else
+  GFont f_hdr  = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  GFont f_big  = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  GFont f_sub  = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  GFont f_sub_b = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int w_icon_sz = 12;
+  int temp_y    = band4_y - 2;
+  int fl_y      = band4_y + 17;
+  int hl_y      = band4_y + 32;
+  int hdr_y     = band4_y - 1;
+  int big_y     = band4_y + 14;
+  int sub_y     = band4_y + 32;
+#endif
+
+  // ---- Col 1: [Weather Icon] Temp / Feels like / Hi-Low ----
+  char temp_buf[10];
+  if (w->temp != TEMP_UNKNOWN) {
+    snprintf(temp_buf, sizeof(temp_buf), "%d°", w->temp);
+  } else {
+    snprintf(temp_buf, sizeof(temp_buf), "--°");
+  }
+
+  GSize t_sz = graphics_text_layout_get_content_size(
+      temp_buf, f_big, GRect(0, 0, col1_w, 28),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int t_gap = IS_LARGE ? 3 : 2;
+  int t_total = w_icon_sz + t_gap + t_sz.w;
+  int tx = col1_x + (col1_w - t_total) / 2;
+  if (tx < col1_x + 1) tx = col1_x + 1;
+
+  int icon_cy = temp_y + (IS_LARGE ? 17 : 12);
+  icons_draw_weather(ctx, tx + w_icon_sz / 2, icon_cy, w_icon_sz,
+                     (WeatherCondition)w->cond_code, is_night, pal->is_dark);
+
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, temp_buf, f_big, GRect(tx + w_icon_sz + t_gap, temp_y, t_sz.w + 4, 28),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  // Feels like
+  char fl_buf[14];
+  if (w->feels_like != TEMP_UNKNOWN) {
+    snprintf(fl_buf, sizeof(fl_buf), "FL %d°", w->feels_like);
+  } else {
+    snprintf(fl_buf, sizeof(fl_buf), "FL --");
+  }
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, fl_buf, f_sub, GRect(col1_x, fl_y, col1_w, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // Hi / Low with crisp vector triangles
+  char hi_buf[8], lo_buf[8];
+  if (w->high != TEMP_UNKNOWN) snprintf(hi_buf, sizeof(hi_buf), "%d", w->high);
+  else snprintf(hi_buf, sizeof(hi_buf), "--");
+  if (w->low != TEMP_UNKNOWN) snprintf(lo_buf, sizeof(lo_buf), "%d", w->low);
+  else snprintf(lo_buf, sizeof(lo_buf), "--");
+
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_hl = f_sub;
+#else
+  GFont f_hl = f_sub_b;
+#endif
+  GSize hi_sz = graphics_text_layout_get_content_size(hi_buf, f_hl, GRect(0, 0, col1_w, 16),
+                                                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  GSize lo_sz = graphics_text_layout_get_content_size(lo_buf, f_hl, GRect(0, 0, col1_w, 16),
+                                                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int tri_w = 5;
+  int tri_gap = 2;
+  int pair_gap = IS_LARGE ? 6 : 3;
+  int hl_total = tri_w + tri_gap + hi_sz.w + pair_gap + tri_w + tri_gap + lo_sz.w;
+  int hl_x = col1_x + (col1_w - hl_total) / 2;
+  if (hl_x < col1_x + 1) hl_x = col1_x + 1;
+
+  icons_draw_tri_up(ctx, hl_x, hl_y + 7, pal->temp_hi);
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, hi_buf, f_hl, GRect(hl_x + tri_w + tri_gap, hl_y, hi_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  int lo_x = hl_x + tri_w + tri_gap + hi_sz.w + pair_gap;
+  icons_draw_tri_down(ctx, lo_x, hl_y + 7, pal->temp_lo);
+  graphics_draw_text(ctx, lo_buf, f_hl, GRect(lo_x + tri_w + tri_gap, hl_y, lo_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  // ---- Col 2: Precipitation (Rain / Snow) ----
+  bool is_snow = w->precip_snow != 0;
+  const char *p_lbl = is_snow ? "SNOW" : "RAIN";
+  GColor p_col = is_snow ? pal->precip_snow : pal->precip_rain;
+
+  GSize pl_sz = graphics_text_layout_get_content_size(
+      p_lbl, f_hdr, GRect(0, 0, col2_w, 16),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int p_icon_w = 7;
+  int p_gap = 2;
+  int p_total = p_icon_w + p_gap + pl_sz.w;
+  int px = col2_x + (col2_w - p_total) / 2;
+
+  icons_draw_precip(ctx, px, hdr_y + 5, is_snow, p_col);
+  graphics_context_set_text_color(ctx, p_col);
+  graphics_draw_text(ctx, p_lbl, f_hdr, GRect(px + p_icon_w + p_gap, hdr_y, pl_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  char p_val[8];
+  if (w->precip_pct >= 0) snprintf(p_val, sizeof(p_val), "%d%%", w->precip_pct);
+  else snprintf(p_val, sizeof(p_val), "--");
+
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, p_val, f_big, GRect(col2_x, big_y, col2_w, 28),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  const char *p_sub = (w->precip_sub[0] != '\0') ? w->precip_sub : ((w->precip_pct == 0) ? "Dry" : "--");
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, p_sub, f_sub, GRect(col2_x, sub_y, col2_w, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // ---- Col 3: UV Index ----
+  GColor uv_col = theme_uv_color(pal->is_dark, w->uv_index);
+  const char *uv_lbl = "UV";
+  GSize uv_l_sz = graphics_text_layout_get_content_size(
+      uv_lbl, f_hdr, GRect(0, 0, col3_w, 16),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int u_icon_w = 7;
+  int u_gap = 3;
+  int u_total = u_icon_w + u_gap + uv_l_sz.w;
+  int ux = col3_x + (col3_w - u_total) / 2;
+
+  icons_draw_uv(ctx, ux, hdr_y + 5, uv_col);
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, uv_lbl, f_hdr, GRect(ux + u_icon_w + u_gap, hdr_y, uv_l_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  char uv_val[8];
+  if (w->uv_index >= 0) snprintf(uv_val, sizeof(uv_val), "%d", w->uv_index);
+  else snprintf(uv_val, sizeof(uv_val), "--");
+
+  graphics_context_set_text_color(ctx, uv_col);
+  graphics_draw_text(ctx, uv_val, f_big, GRect(col3_x, big_y, col3_w, 28),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  const char *uv_tier = theme_uv_label(w->uv_index);
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_tier = f_sub;
+#else
+  GFont f_tier = f_sub_b;
+#endif
+  graphics_context_set_text_color(ctx, uv_col);
+  graphics_draw_text(ctx, uv_tier, f_tier, GRect(col3_x, sub_y, col3_w, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
+
+static void canvas_update_proc(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  GRect unobstructed = layer_get_unobstructed_bounds(layer);
+  bool show_band4 = (unobstructed.size.h >= SCREEN_H - 6);
+
+  int band2_h = BAND2_H_FULL;
+  if (!show_band4) {
+    // Smoothly adapt Band 2 height to fit Band 1 + Band 2 + Band 3 above Quick View with zero clipping
+    int avail = unobstructed.size.h - BAND1_H - BAND3_H - 3;
+    if (avail < band2_h) band2_h = avail;
+    if (band2_h < 42) band2_h = 42;
+  }
+
+  int div2_y  = BAND2_Y + band2_h;
+  int band3_y = div2_y + 1;
+  int div3_y  = band3_y + BAND3_H;
+  int band4_y = div3_y + 1;
+
+  time_t now = time(NULL);
+  struct tm *local = localtime(&now);
+  bool is_dark = model_is_dark_theme(&s_state, now);
+  RationalPalette pal = theme_get_palette(is_dark);
+
+  // Fill background
+  graphics_context_set_fill_color(ctx, pal.bg);
+  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+
+  // Draw crisp 1px grid dividers
+  graphics_context_set_stroke_color(ctx, pal.divider);
+  graphics_context_set_stroke_width(ctx, 1);
+
+  // Horizontal rules
+  graphics_draw_line(ctx, GPoint(0, BAND1_H), GPoint(SCREEN_W - 1, BAND1_H));
+  graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(SCREEN_W - 1, div2_y));
+  if (show_band4) {
+    graphics_draw_line(ctx, GPoint(0, div3_y), GPoint(SCREEN_W - 1, div3_y));
+  }
+
+  // Vertical column dividers spanning Band 3 (and Band 4 when visible)
+  int v_end_y = show_band4 ? (SCREEN_H - 1) : (div3_y - 1);
+  graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, v_end_y));
+  graphics_draw_line(ctx, GPoint(COL_X2, band3_y), GPoint(COL_X2, v_end_y));
+
+  // Draw bands
+  draw_band1_header(ctx, local, &pal);
+  draw_band2_clock(ctx, band2_h, local, &pal);
+  draw_band3_zones_sun(ctx, band3_y, now, &pal);
+  if (show_band4) {
+    draw_band4_weather(ctx, band4_y, now, &pal);
+  }
+}
+
+// ---------------------------------------------------------------- services & messaging
+
+static void request_redraw(void) {
+  if (s_canvas_layer) {
+    layer_mark_dirty(s_canvas_layer);
+  }
+}
+
+static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  (void)tick_time;
+  (void)units_changed;
+  request_redraw();
+}
+
+static void battery_handler(BatteryChargeState state) {
+  s_state.watch_batt = state;
+  request_redraw();
+}
+
+static void bt_handler(bool connected) {
+  bool was_connected = s_state.bt_connected;
+  s_state.bt_connected = connected;
+  if (was_connected && !connected && s_state.settings.bt_vibe) {
+    vibes_double_pulse();
+  }
+  request_redraw();
+}
+
+static void unobstructed_change(AnimationProgress progress, void *context) {
+  (void)progress;
+  (void)context;
+  request_redraw();
+}
+
+static void unobstructed_did_change(void *context) {
+  (void)context;
+  request_redraw();
+}
+
+static void inbox_received_callback(DictionaryIterator *iter, void *context) {
+  (void)context;
+  bool weather_dirty = false;
+  bool settings_dirty = false;
+
+  Tuple *t;
+
+  // Weather + Phone state (preserve cached values when incoming sentinel is unknown)
+  if ((t = dict_find(iter, MESSAGE_KEY_Temp)) && t->value->int32 != TEMP_UNKNOWN) {
+    s_state.weather.temp = (int16_t)t->value->int32;
+    s_state.weather.valid = 1;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_FeelsLike)) && t->value->int32 != TEMP_UNKNOWN) {
+    s_state.weather.feels_like = (int16_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_TempHigh)) && t->value->int32 != TEMP_UNKNOWN) {
+    s_state.weather.high = (int16_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_TempLow)) && t->value->int32 != TEMP_UNKNOWN) {
+    s_state.weather.low = (int16_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_CondCode)) && t->value->int32 > 0) {
+    s_state.weather.cond_code = (uint8_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PrecipPct)) && t->value->int32 >= 0) {
+    s_state.weather.precip_pct = (int8_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PrecipSnow)) && s_state.weather.precip_pct >= 0) {
+    s_state.weather.precip_snow = t->value->int32 ? 1 : 0;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PrecipSub))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0') {
+      snprintf(s_state.weather.precip_sub, sizeof(s_state.weather.precip_sub), "%s", s);
+      weather_dirty = true;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_UvIndex)) && t->value->int32 >= 0) {
+    s_state.weather.uv_index = (int8_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_SunriseToday)) && t->value->int32 > 0) {
+    s_state.weather.sunrise_today = t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_SunsetToday)) && t->value->int32 > 0) {
+    s_state.weather.sunset_today = t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_SunriseNext)) && t->value->int32 > 0) {
+    s_state.weather.sunrise_next = t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PhoneBatt)) && t->value->int32 >= 0) {
+    s_state.weather.phone_batt = (int8_t)t->value->int32;
+    weather_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PhoneCharging))) {
+    s_state.weather.phone_charging = t->value->int32 ? 1 : 0;
+    weather_dirty = true;
+  }
+
+  // Settings
+  if ((t = dict_find(iter, MESSAGE_KEY_ThemeMode))) {
+    int32_t m = t->value->int32;
+    if (m >= 0 && m <= 3) {
+      s_state.settings.theme_mode = (uint8_t)m;
+      settings_dirty = true;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_BtVibe))) {
+    s_state.settings.bt_vibe = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz1Label))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0') {
+      snprintf(s_state.settings.tz1_label, sizeof(s_state.settings.tz1_label), "%s", s);
+      settings_dirty = true;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz1Offset))) {
+    s_state.settings.tz1_offset_min = (int16_t)t->value->int32;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz1Is24h))) {
+    s_state.settings.tz1_is_24h = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz2Label))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0') {
+      snprintf(s_state.settings.tz2_label, sizeof(s_state.settings.tz2_label), "%s", s);
+      settings_dirty = true;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz2Offset))) {
+    s_state.settings.tz2_offset_min = (int16_t)t->value->int32;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_Tz2Is24h))) {
+    s_state.settings.tz2_is_24h = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
+  }
+
+  if (weather_dirty) {
+    model_save_weather(&s_state.weather);
+  }
+  if (settings_dirty) {
+    model_save_settings(&s_state.settings);
+  }
+  if (weather_dirty || settings_dirty) {
+    request_redraw();
+  }
+}
+
+static void send_watch_ready_cb(void *context) {
+  (void)context;
+  s_ready_timer = NULL;
+  if (!s_state.bt_connected) return;
+  DictionaryIterator *iter = NULL;
+  if (app_message_outbox_begin(&iter) == APP_MSG_OK && iter) {
+    dict_write_int32(iter, MESSAGE_KEY_WatchReady, 1);
+    app_message_outbox_send();
+  }
+}
+
+// ---------------------------------------------------------------- window lifecycle
+
+static void window_load(Window *window) {
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+
+  s_canvas_layer = layer_create(bounds);
+  layer_set_update_proc(s_canvas_layer, canvas_update_proc);
+  layer_add_child(root, s_canvas_layer);
+
+  UnobstructedAreaHandlers unobstructed_handlers = {
+    .change = unobstructed_change,
+    .did_change = unobstructed_did_change
+  };
+  unobstructed_area_service_subscribe(unobstructed_handlers, NULL);
+}
+
+static void window_unload(Window *window) {
+  (void)window;
+  unobstructed_area_service_unsubscribe();
+  if (s_canvas_layer) {
+    layer_destroy(s_canvas_layer);
+    s_canvas_layer = NULL;
+  }
+}
+
+static void init(void) {
+  model_init(&s_state);
+
+  s_window = window_create();
+  window_set_window_handlers(s_window, (WindowHandlers) {
+    .load = window_load,
+    .unload = window_unload
+  });
+  window_stack_push(s_window, true);
+
+  tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+  battery_state_service_subscribe(battery_handler);
+  connection_service_subscribe((ConnectionHandlers) {
+    .pebble_app_connection_handler = bt_handler
+  });
+
+  app_message_register_inbox_received(inbox_received_callback);
+  app_message_open(512, 128);
+
+  s_ready_timer = app_timer_register(400, send_watch_ready_cb, NULL);
+}
+
+static void deinit(void) {
+  if (s_ready_timer) {
+    app_timer_cancel(s_ready_timer);
+    s_ready_timer = NULL;
+  }
+  tick_timer_service_unsubscribe();
+  battery_state_service_unsubscribe();
+  connection_service_unsubscribe();
+  app_message_deregister_callbacks();
+  if (s_window) {
+    window_destroy(s_window);
+    s_window = NULL;
+  }
+}
+
+int main(void) {
+  init();
+  app_event_loop();
+  deinit();
+}
