@@ -75,23 +75,31 @@ static void format_batt_text(int pct, bool disconnected, bool omit_percent, char
 
 // ---------------------------------------------------------------- drawing bands
 
-static int draw_battery_widget_right(GContext *ctx, int right_x, bool is_phone, int pct, bool charging,
-                                     bool disconnected, const RationalPalette *pal) {
+static int measure_battery_widget(GFont font, int pct, bool disconnected, bool omit_percent) {
+  char buf[8];
+  format_batt_text(pct, disconnected, omit_percent, buf, sizeof(buf));
+  GSize t_sz = graphics_text_layout_get_content_size(
+      buf, font, GRect(0, 0, 56, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int icon_w = IS_LARGE ? 9 : 7;
+  int gap = IS_LARGE ? 2 : 1;
+  return icon_w + gap + t_sz.w;
+}
+
+static int draw_battery_widget_right(GContext *ctx, int right_x, GFont f_batt, int text_y,
+                                     bool is_phone, int pct, bool charging, bool disconnected,
+                                     bool omit_percent, const RationalPalette *pal) {
   GColor col = theme_battery_color(pal, pct, charging, disconnected);
-  GFont f_batt = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
 
   char buf[8];
-  format_batt_text(pct, disconnected, !IS_LARGE, buf, sizeof(buf));
+  format_batt_text(pct, disconnected, omit_percent, buf, sizeof(buf));
   GSize t_sz = graphics_text_layout_get_content_size(
-      buf, f_batt, GRect(0, 0, 48, 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+      buf, f_batt, GRect(0, 0, 56, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
 
-  int icon_w = IS_LARGE ? 7 : 5;
-  int gap = IS_LARGE ? 3 : 2;
+  int icon_w = IS_LARGE ? 9 : 7;
+  int gap = IS_LARGE ? 2 : 1;
   int total_w = icon_w + gap + t_sz.w;
   int start_x = right_x - total_w;
-
-  int icon_y = IS_LARGE ? 7 : 6;
-  int text_y = IS_LARGE ? 4 : 2;
+  int icon_y = IS_LARGE ? 5 : 5;
 
   if (is_phone) {
     icons_draw_phone(ctx, start_x, icon_y, IS_LARGE, col, charging, pal->bg);
@@ -100,7 +108,7 @@ static int draw_battery_widget_right(GContext *ctx, int right_x, bool is_phone, 
   }
 
   graphics_context_set_text_color(ctx, col);
-  graphics_draw_text(ctx, buf, f_batt, GRect(start_x + icon_w + gap, text_y, t_sz.w + 2, 18),
+  graphics_draw_text(ctx, buf, f_batt, GRect(start_x + icon_w + gap, text_y, t_sz.w + 2, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   return start_x;
@@ -114,29 +122,72 @@ static void draw_band1_header(GContext *ctx, const struct tm *local, const Ratio
     snprintf(date_buf, sizeof(date_buf), "---, -- ---");
   }
 
-  int right_margin = IS_LARGE ? 5 : 3;
-  int widget_gap = IS_LARGE ? 8 : 5;
-  int watch_left = draw_battery_widget_right(ctx, SCREEN_W - right_margin, false,
-                                             s_state.watch_batt.charge_percent,
-                                             s_state.watch_batt.is_charging, false, pal);
-
   bool phone_disc = !s_state.bt_connected;
-  int phone_left = draw_battery_widget_right(ctx, watch_left - widget_gap, true,
-                                             s_state.weather.phone_batt,
-                                             s_state.weather.phone_charging != 0, phone_disc, pal);
 
 #if defined(PBL_PLATFORM_EMERY)
-  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
-  int date_x = 5;
-  int date_y = 1;
-  int date_h = 24;
-#else
-  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+  GFont f_batt = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   int date_x = 3;
-  int date_y = 2;
-  int date_h = 18;
+  int date_y = -4;
+  int date_h = 28;
+  int batt_y = 1;
+  int right_margin = 3;
+  int widget_gap = 6;
+  bool omit_pct = false;
+
+  GSize date_sz = graphics_text_layout_get_content_size(
+      date_buf, f_date, GRect(0, 0, SCREEN_W, 28), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int w_watch = measure_battery_widget(f_batt, s_state.watch_batt.charge_percent, false, omit_pct);
+  int w_phone = measure_battery_widget(f_batt, s_state.weather.phone_batt, phone_disc, omit_pct);
+
+  // If a very wide date + two 100% badges would collide, drop '%' cleanly rather than ellipsizing the date
+  if (date_x + date_sz.w + 4 + w_phone + widget_gap + w_watch + right_margin > SCREEN_W) {
+    omit_pct = true;
+    w_watch = measure_battery_widget(f_batt, s_state.watch_batt.charge_percent, false, omit_pct);
+    w_phone = measure_battery_widget(f_batt, s_state.weather.phone_batt, phone_disc, omit_pct);
+    if (date_x + date_sz.w + 4 + w_phone + widget_gap + w_watch + right_margin > SCREEN_W) {
+      f_date = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+      date_y = 1;
+    }
+  }
+#else
+  GFont f_date = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  GFont f_batt = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  int date_x = 2;
+  int date_y = -1;
+  int date_h = 22;
+  int batt_y = -1;
+  int right_margin = 2;
+  int widget_gap = 4;
+  bool omit_pct = true;
+
+  GSize date_sz = graphics_text_layout_get_content_size(
+      date_buf, f_date, GRect(0, 0, SCREEN_W, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int w_watch = measure_battery_widget(f_batt, s_state.watch_batt.charge_percent, false, omit_pct);
+  int w_phone = measure_battery_widget(f_batt, s_state.weather.phone_batt, phone_disc, omit_pct);
+
+  // Step battery font down to GOTHIC_14_BOLD only on widest date + dual 100s so nothing truncates
+  if (date_x + date_sz.w + 3 + w_phone + widget_gap + w_watch + right_margin > SCREEN_W) {
+    f_batt = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+    batt_y = 2;
+    w_watch = measure_battery_widget(f_batt, s_state.watch_batt.charge_percent, false, omit_pct);
+    w_phone = measure_battery_widget(f_batt, s_state.weather.phone_batt, phone_disc, omit_pct);
+    if (date_x + date_sz.w + 3 + w_phone + widget_gap + w_watch + right_margin > SCREEN_W) {
+      f_date = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+      date_y = 2;
+    }
+  }
 #endif
-  int date_w = phone_left - date_x - 3;
+
+  int watch_left = draw_battery_widget_right(ctx, SCREEN_W - right_margin, f_batt, batt_y, false,
+                                             s_state.watch_batt.charge_percent,
+                                             s_state.watch_batt.is_charging, false, omit_pct, pal);
+
+  int phone_left = draw_battery_widget_right(ctx, watch_left - widget_gap, f_batt, batt_y, true,
+                                             s_state.weather.phone_batt,
+                                             s_state.weather.phone_charging != 0, phone_disc, omit_pct, pal);
+
+  int date_w = phone_left - date_x - 2;
   if (date_w < 20) date_w = 20;
 
   graphics_context_set_text_color(ctx, pal->fg);

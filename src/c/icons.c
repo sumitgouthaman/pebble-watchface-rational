@@ -1,41 +1,48 @@
 #include "icons.h"
 
-static void draw_bolt_mini(GContext *ctx, int cx, int cy, GColor color) {
+static void draw_bolt_mini(GContext *ctx, int cx, int cy, bool large, GColor color) {
   graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_stroke_width(ctx, 1);
-  graphics_draw_line(ctx, GPoint(cx + 1, cy - 2), GPoint(cx - 1, cy));
-  graphics_draw_line(ctx, GPoint(cx - 1, cy), GPoint(cx + 1, cy));
-  graphics_draw_line(ctx, GPoint(cx + 1, cy), GPoint(cx - 1, cy + 2));
+  if (large) {
+    graphics_draw_line(ctx, GPoint(cx + 1, cy - 3), GPoint(cx - 1, cy));
+    graphics_draw_line(ctx, GPoint(cx - 1, cy), GPoint(cx + 1, cy));
+    graphics_draw_line(ctx, GPoint(cx + 1, cy), GPoint(cx - 1, cy + 3));
+  } else {
+    graphics_draw_line(ctx, GPoint(cx + 1, cy - 2), GPoint(cx - 1, cy));
+    graphics_draw_line(ctx, GPoint(cx - 1, cy), GPoint(cx + 1, cy));
+    graphics_draw_line(ctx, GPoint(cx + 1, cy), GPoint(cx - 1, cy + 2));
+  }
 }
 
 void icons_draw_phone(GContext *ctx, int x, int y, bool large, GColor color, bool charging, GColor bg) {
-  int w = large ? 7 : 5;
-  int h = large ? 11 : 9;
+  int w = large ? 9 : 7;
+  int h = large ? 14 : 11;
   graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_fill_color(ctx, color);
   graphics_context_set_stroke_width(ctx, 1);
 
   graphics_draw_round_rect(ctx, GRect(x, y, w, h), 1);
   if (large) {
-    // Speaker notch and home bar
-    graphics_draw_line(ctx, GPoint(x + 2, y + 2), GPoint(x + w - 3, y + 2));
-    graphics_draw_pixel(ctx, GPoint(x + w / 2, y + h - 2));
+    // Earpiece speaker + bottom home pill
+    graphics_draw_line(ctx, GPoint(x + 3, y + 2), GPoint(x + w - 4, y + 2));
+    graphics_draw_line(ctx, GPoint(x + 3, y + h - 3), GPoint(x + w - 4, y + h - 3));
   } else {
+    graphics_draw_line(ctx, GPoint(x + 2, y + 2), GPoint(x + w - 3, y + 2));
     graphics_draw_pixel(ctx, GPoint(x + w / 2, y + h - 2));
   }
 
   if (charging) {
     graphics_context_set_fill_color(ctx, bg);
     graphics_fill_rect(ctx, GRect(x + 1, y + 2, w - 2, h - 4), 0, GCornerNone);
-    draw_bolt_mini(ctx, x + w / 2, y + h / 2, color);
+    draw_bolt_mini(ctx, x + w / 2, y + h / 2, large, color);
   }
 }
 
 void icons_draw_watch(GContext *ctx, int x, int y, bool large, GColor color, bool charging, GColor bg) {
-  int w = large ? 7 : 5;
-  int case_h = large ? 7 : 5;
-  int strap_h = 2;
-  int strap_w = large ? 3 : 3;
+  int w = large ? 9 : 7;
+  int case_h = large ? 8 : 7;
+  int strap_h = large ? 3 : 2;
+  int strap_w = large ? 5 : 3;
   int strap_x = x + (w - strap_w) / 2;
 
   graphics_context_set_fill_color(ctx, color);
@@ -52,9 +59,9 @@ void icons_draw_watch(GContext *ctx, int x, int y, bool large, GColor color, boo
   if (charging) {
     graphics_context_set_fill_color(ctx, bg);
     graphics_fill_rect(ctx, GRect(x + 1, y + strap_h + 1, w - 2, case_h - 2), 0, GCornerNone);
-    draw_bolt_mini(ctx, x + w / 2, y + strap_h + case_h / 2, color);
-  } else if (large) {
-    // Tiny watch hands
+    draw_bolt_mini(ctx, x + w / 2, y + strap_h + case_h / 2, false, color);
+  } else {
+    // Crisp watch hands
     int cx = x + w / 2;
     int cy = y + strap_h + case_h / 2;
     graphics_draw_line(ctx, GPoint(cx, cy), GPoint(cx, cy - 2));
