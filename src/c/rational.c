@@ -633,12 +633,19 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 }
 
 static void battery_handler(BatteryChargeState state) {
+  if (state.charge_percent == s_state.watch_batt.charge_percent &&
+      state.is_charging == s_state.watch_batt.is_charging) {
+    return;
+  }
   s_state.watch_batt = state;
   request_redraw();
 }
 
 static void bt_handler(bool connected) {
   bool was_connected = s_state.bt_connected;
+  if (was_connected == connected) {
+    return;
+  }
   s_state.bt_connected = connected;
   if (was_connected && !connected && s_state.settings.bt_vibe) {
     vibes_double_pulse();
@@ -659,8 +666,8 @@ static void unobstructed_did_change(void *context) {
 
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   (void)context;
-  bool weather_dirty = false;
-  bool settings_dirty = false;
+  RationalWeather prev_weather = s_state.weather;
+  RationalSettings prev_settings = s_state.settings;
 
   Tuple *t;
 
@@ -668,62 +675,49 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   if ((t = dict_find(iter, MESSAGE_KEY_Temp)) && t->value->int32 != TEMP_UNKNOWN) {
     s_state.weather.temp = (int16_t)t->value->int32;
     s_state.weather.valid = 1;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_FeelsLike)) && t->value->int32 != TEMP_UNKNOWN) {
     s_state.weather.feels_like = (int16_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_TempHigh)) && t->value->int32 != TEMP_UNKNOWN) {
     s_state.weather.high = (int16_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_TempLow)) && t->value->int32 != TEMP_UNKNOWN) {
     s_state.weather.low = (int16_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_CondCode)) && t->value->int32 > 0) {
     s_state.weather.cond_code = (uint8_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PrecipPct)) && t->value->int32 >= 0) {
     s_state.weather.precip_pct = (int8_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PrecipSnow)) && s_state.weather.precip_pct >= 0) {
     s_state.weather.precip_snow = t->value->int32 ? 1 : 0;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PrecipSub))) {
     const char *s = t->value->cstring;
-    if (s[0] != '\0') {
+    if (s[0] != '\0' && strcmp(s_state.weather.precip_sub, s) != 0) {
+      memset(s_state.weather.precip_sub, 0, sizeof(s_state.weather.precip_sub));
       snprintf(s_state.weather.precip_sub, sizeof(s_state.weather.precip_sub), "%s", s);
-      weather_dirty = true;
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_UvIndex)) && t->value->int32 >= 0) {
     s_state.weather.uv_index = (int8_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_SunriseToday)) && t->value->int32 > 0) {
     s_state.weather.sunrise_today = t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_SunsetToday)) && t->value->int32 > 0) {
     s_state.weather.sunset_today = t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_SunriseNext)) && t->value->int32 > 0) {
     s_state.weather.sunrise_next = t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PhoneBatt)) && t->value->int32 >= 0) {
     s_state.weather.phone_batt = (int8_t)t->value->int32;
-    weather_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PhoneCharging))) {
     s_state.weather.phone_charging = t->value->int32 ? 1 : 0;
-    weather_dirty = true;
   }
 
   // Settings
@@ -731,67 +725,61 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     int32_t m = t->value->int32;
     if (m >= 0 && m <= 3) {
       s_state.settings.theme_mode = (uint8_t)m;
-      settings_dirty = true;
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeMain))) {
     s_state.settings.shade_main = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeSub))) {
     s_state.settings.shade_sub = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeWindow))) {
     s_state.settings.shade_window = (t->value->int32 == SHADE_WINDOW_NIGHT) ? SHADE_WINDOW_NIGHT : SHADE_WINDOW_PM;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_UvTint))) {
     s_state.settings.uv_tint = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_BtVibe))) {
     s_state.settings.bt_vibe = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Label))) {
     const char *s = t->value->cstring;
-    if (s[0] != '\0') {
+    if (s[0] != '\0' && strcmp(s_state.settings.tz1_label, s) != 0) {
+      memset(s_state.settings.tz1_label, 0, sizeof(s_state.settings.tz1_label));
       snprintf(s_state.settings.tz1_label, sizeof(s_state.settings.tz1_label), "%s", s);
-      settings_dirty = true;
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Offset))) {
     s_state.settings.tz1_offset_min = (int16_t)t->value->int32;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Is24h))) {
     s_state.settings.tz1_is_24h = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Label))) {
     const char *s = t->value->cstring;
-    if (s[0] != '\0') {
+    if (s[0] != '\0' && strcmp(s_state.settings.tz2_label, s) != 0) {
+      memset(s_state.settings.tz2_label, 0, sizeof(s_state.settings.tz2_label));
       snprintf(s_state.settings.tz2_label, sizeof(s_state.settings.tz2_label), "%s", s);
-      settings_dirty = true;
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Offset))) {
     s_state.settings.tz2_offset_min = (int16_t)t->value->int32;
-    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Is24h))) {
     s_state.settings.tz2_is_24h = t->value->int32 ? 1 : 0;
-    settings_dirty = true;
   }
 
-  if (weather_dirty) {
+  // Only write flash and redraw when persisted state actually changed (saves flash wear & power)
+  bool weather_changed = (memcmp(&prev_weather, &s_state.weather, sizeof(RationalWeather)) != 0);
+  bool settings_changed = (memcmp(&prev_settings, &s_state.settings, sizeof(RationalSettings)) != 0);
+
+  if (weather_changed) {
     model_save_weather(&s_state.weather);
   }
-  if (settings_dirty) {
+  if (settings_changed) {
     model_save_settings(&s_state.settings);
   }
-  if (weather_dirty || settings_dirty) {
+  if (weather_changed || settings_changed) {
     request_redraw();
   }
 }

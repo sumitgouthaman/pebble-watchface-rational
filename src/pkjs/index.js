@@ -74,6 +74,8 @@ var snapshot = {
 
 var pushTimer = null;
 var retryTimer = null;
+var forceFullPush = false;
+var lastAckedPayload = null;
 var subscriptions = [];
 
 function log(msg) {
@@ -327,6 +329,9 @@ function processPhone(envelope) {
   lastPhoneEnvelope = envelope;
   if (!envelope || !envelope.instances || !envelope.instances.length) return;
   var p = envelope.instances[0].properties || {};
+  var prevBatt = snapshot.PhoneBatt;
+  var prevCharging = snapshot.PhoneCharging;
+
   var lvl = readNumber(p.battery_level);
   if (lvl !== null) {
     snapshot.PhoneBatt = Math.max(0, Math.min(100, Math.round(lvl)));
@@ -345,7 +350,11 @@ function processPhone(envelope) {
     }
   }
   snapshot.PhoneCharging = charging;
-  schedulePush();
+
+  // Avoid waking BLE when unrelated phone_state properties (e.g. wifi/cell) fire without a battery change
+  if (snapshot.PhoneBatt !== prevBatt || snapshot.PhoneCharging !== prevCharging) {
+    schedulePush(false);
+  }
 }
 
 function pickWeatherInstance(instances) {
@@ -535,22 +544,8 @@ function processSavedLocations(envelope) {
 
 // ---------------------------------------------------------------- watch messaging
 
-function buildPayload() {
+function buildFullPayload() {
   var payload = {
-    Temp: snapshot.Temp,
-    FeelsLike: snapshot.FeelsLike,
-    TempHigh: snapshot.TempHigh,
-    TempLow: snapshot.TempLow,
-    CondCode: snapshot.CondCode,
-    PrecipPct: snapshot.PrecipPct,
-    PrecipSnow: snapshot.PrecipSnow,
-    PrecipSub: snapshot.PrecipSub,
-    UvIndex: snapshot.UvIndex,
-    SunriseToday: snapshot.SunriseToday,
-    SunsetToday: snapshot.SunsetToday,
-    SunriseNext: snapshot.SunriseNext,
-    PhoneBatt: snapshot.PhoneBatt,
-    PhoneCharging: snapshot.PhoneCharging,
     ThemeMode: settings.themeMode,
     ShadeSub: settings.shadeSub,
     ShadeMain: settings.shadeMain,
@@ -564,30 +559,75 @@ function buildPayload() {
     Tz2Offset: resolveZoneOffsetMin(settings.tz2),
     Tz2Is24h: settings.tz2.is24h
   };
+
+  if (snapshot.Temp !== TEMP_UNKNOWN) payload.Temp = snapshot.Temp;
+  if (snapshot.FeelsLike !== TEMP_UNKNOWN) payload.FeelsLike = snapshot.FeelsLike;
+  if (snapshot.TempHigh !== TEMP_UNKNOWN) payload.TempHigh = snapshot.TempHigh;
+  if (snapshot.TempLow !== TEMP_UNKNOWN) payload.TempLow = snapshot.TempLow;
+  if (snapshot.CondCode > 0) payload.CondCode = snapshot.CondCode;
+  if (snapshot.PrecipPct >= 0) {
+    payload.PrecipPct = snapshot.PrecipPct;
+    payload.PrecipSnow = snapshot.PrecipSnow;
+  }
+  if (snapshot.PrecipSub) payload.PrecipSub = snapshot.PrecipSub;
+  if (snapshot.UvIndex >= 0) payload.UvIndex = snapshot.UvIndex;
+  if (snapshot.SunriseToday > 0) payload.SunriseToday = snapshot.SunriseToday;
+  if (snapshot.SunsetToday > 0) payload.SunsetToday = snapshot.SunsetToday;
+  if (snapshot.SunriseNext > 0) payload.SunriseNext = snapshot.SunriseNext;
+  if (snapshot.PhoneBatt >= 0) {
+    payload.PhoneBatt = snapshot.PhoneBatt;
+    payload.PhoneCharging = snapshot.PhoneCharging;
+  }
   return payload;
 }
 
-function sendNow(retriesLeft) {
-  var payload = buildPayload();
-  Pebble.sendAppMessage(payload, function () {
-    log('Synced to watch (temp=' + payload.Temp + ', batt=' + payload.PhoneBatt + ', theme=' + payload.ThemeMode + ')');
+function diffPayload(full, prev) {
+  if (!prev) return full;
+  var delta = {};
+  var keys = Object.keys(full);
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (full[k] !== prev[k]) {
+      delta[k] = full[k];
+    }
+  }
+  return delta;
+}
+
+function sendNow(retriesLeft, forceFull) {
+  var full = buildFullPayload();
+  var toSend = forceFull ? full : diffPayload(full, lastAckedPayload);
+  var keys = Object.keys(toSend);
+  if (!keys.length) {
+    return;
+  }
+
+  Pebble.sendAppMessage(toSend, function () {
+    if (!lastAckedPayload) lastAckedPayload = {};
+    for (var i = 0; i < keys.length; i++) {
+      lastAckedPayload[keys[i]] = toSend[keys[i]];
+    }
+    log('Synced ' + keys.length + ' key(s) to watch (' + keys.join(',') + ')');
   }, function (err) {
     log('sendAppMessage failed: ' + JSON.stringify(err));
     if (retriesLeft > 0) {
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = setTimeout(function () {
         retryTimer = null;
-        sendNow(retriesLeft - 1);
-      }, 1000);
+        sendNow(retriesLeft - 1, forceFull);
+      }, 2000);
     }
   });
 }
 
-function schedulePush() {
+function schedulePush(forceFull) {
+  if (forceFull) forceFullPush = true;
   if (pushTimer) return;
   pushTimer = setTimeout(function () {
+    var full = forceFullPush;
+    forceFullPush = false;
     pushTimer = null;
-    sendNow(2);
+    sendNow(1, full);
   }, 150);
 }
 
@@ -676,13 +716,15 @@ Pebble.addEventListener('configmessage', function (e) {
 Pebble.addEventListener('appmessage', function (e) {
   var payload = (e && e.payload) || {};
   if (payload.WatchReady) {
-    log('Watch requested refresh');
-    schedulePush();
+    log('Watch requested full sync');
+    lastAckedPayload = null;
+    schedulePush(true);
   }
 });
 
 Pebble.addEventListener('ready', function () {
   log('PKJS ready');
+  lastAckedPayload = null;
   subscribeAll();
-  schedulePush();
+  schedulePush(true);
 });
