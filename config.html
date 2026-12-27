@@ -161,6 +161,35 @@
       </select>
       <p class="hint">Auto modes switch at your local sunrise and sunset times.</p>
     </div>
+
+    <div class="subhead">Color Shading (Pebble Time 2)</div>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Shade Row 3 time cells (UTC / IST)</span>
+        <input type="checkbox" id="shadeSub">
+      </label>
+    </div>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Shade Main Clock band</span>
+        <input type="checkbox" id="shadeMain">
+      </label>
+    </div>
+    <div class="field hidden" id="shadeWindowRow">
+      <label for="shadeWindow">Time Shading Window</label>
+      <select id="shadeWindow">
+        <option value="0">Strict PM (12:00 PM – 11:59 PM)</option>
+        <option value="1">Night hours (6:00 PM – 5:59 AM)</option>
+      </select>
+      <p class="hint">Darker background always indicates PM/Night; lighter indicates AM/Day in both themes.</p>
+    </div>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Tint UV cell background by level</span>
+        <input type="checkbox" id="uvTint">
+      </label>
+      <p class="hint">Stays untinted at UV 0; fills the UV cell with theme-matched WHO colors for UV 1+.</p>
+    </div>
   </section>
 
   <section class="card">
@@ -294,11 +323,17 @@
     function syncCustomVisibility() {
       el('tz1CustomRow').className = el('tz1Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
       el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
+      var anyShade = el('shadeSub').checked || el('shadeMain').checked;
+      el('shadeWindowRow').className = anyShade ? 'field' : 'field hidden';
     }
 
     function applyState(state) {
       var s = state.settings;
       el('themeMode').value = String(s.themeMode);
+      el('shadeSub').checked = !!s.shadeSub;
+      el('shadeMain').checked = !!s.shadeMain;
+      el('shadeWindow').value = String(s.shadeWindow || 0);
+      el('uvTint').checked = !!s.uvTint;
       el('btVibe').checked = !!s.btVibe;
       populateLocations(state.locations || [], s.locationId || '');
 
@@ -320,6 +355,10 @@
       var tz2Off = parseInt(el('tz2Offset').value, 10);
       return {
         themeMode: parseInt(el('themeMode').value, 10) || 0,
+        shadeSub: el('shadeSub').checked ? 1 : 0,
+        shadeMain: el('shadeMain').checked ? 1 : 0,
+        shadeWindow: parseInt(el('shadeWindow').value, 10) === 1 ? 1 : 0,
+        uvTint: el('uvTint').checked ? 1 : 0,
         btVibe: el('btVibe').checked ? 1 : 0,
         locationId: el('locationId').value || '',
         tz1: {
@@ -374,6 +413,10 @@
     populateZones(el('tz2Zone'));
 
     el('themeMode').addEventListener('change', schedulePush);
+    el('shadeSub').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('shadeMain').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('shadeWindow').addEventListener('change', schedulePush);
+    el('uvTint').addEventListener('change', schedulePush);
     el('locationId').addEventListener('change', schedulePush);
     el('btVibe').addEventListener('change', schedulePush);
     el('tz1Label').addEventListener('input', schedulePush);

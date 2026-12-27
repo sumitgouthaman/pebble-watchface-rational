@@ -57,10 +57,11 @@ static void format_short_time(const struct tm *tm_val, bool is_24h, char *buf, s
   }
 }
 
-static void format_tz_time(time_t utc_now, int16_t offset_min, bool is_24h, char *buf, size_t len) {
+static int format_tz_time(time_t utc_now, int16_t offset_min, bool is_24h, char *buf, size_t len) {
   time_t shifted = utc_now + (time_t)offset_min * 60;
   struct tm *t = gmtime(&shifted);
   format_short_time(t, is_24h, buf, len);
+  return t ? t->tm_hour : -1;
 }
 
 static void format_batt_text(int pct, bool disconnected, bool omit_percent, char *buf, size_t len) {
@@ -195,15 +196,28 @@ static void draw_band1_header(GContext *ctx, const struct tm *local, const Ratio
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
-static void draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
+static bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
   char time_buf[8];
   const char *ampm = "AM";
+  bool tinted = false;
+  GColor fg = pal->fg;
+  GColor muted = pal->muted;
 
   if (local) {
     int h = local->tm_hour % 12;
     if (h == 0) h = 12;
     snprintf(time_buf, sizeof(time_buf), "%d:%02d", h, local->tm_min);
     ampm = (local->tm_hour >= 12) ? "PM" : "AM";
+
+    if (s_state.settings.shade_main) {
+      bool is_darker = model_is_hour_shaded(local->tm_hour, s_state.settings.shade_window);
+      GColor bg = pal->bg;
+      if (theme_time_slot_colors(pal->is_dark, is_darker, &bg, &fg, &muted)) {
+        graphics_context_set_fill_color(ctx, bg);
+        graphics_fill_rect(ctx, GRect(0, BAND2_Y, SCREEN_W, band2_h), 0, GCornerNone);
+        tinted = true;
+      }
+    }
   } else {
     snprintf(time_buf, sizeof(time_buf), "--:--");
   }
@@ -253,20 +267,22 @@ static void draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local,
   if (time_x < 3) time_x = 3;
   int time_y = BAND2_Y + (band2_h - m.digit_h) / 2;
 
-  clock_font_draw_time(ctx, time_buf, time_x, time_y, &m, pal->fg);
+  clock_font_draw_time(ctx, time_buf, time_x, time_y, &m, fg);
 
-  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_context_set_text_color(ctx, muted);
   graphics_draw_text(ctx, ampm, f_ampm, GRect(ampm_x, ampm_y, ampm_w, 20),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+  return tinted;
 }
 
-static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const RationalPalette *pal) {
+static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const RationalPalette *pal,
+                                 bool *out_tz1_tinted, bool *out_tz2_tinted) {
   char tz1_buf[10];
   char tz2_buf[10];
   char sun_buf[10];
 
-  format_tz_time(now, s_state.settings.tz1_offset_min, s_state.settings.tz1_is_24h != 0, tz1_buf, sizeof(tz1_buf));
-  format_tz_time(now, s_state.settings.tz2_offset_min, s_state.settings.tz2_is_24h != 0, tz2_buf, sizeof(tz2_buf));
+  int tz1_hr = format_tz_time(now, s_state.settings.tz1_offset_min, s_state.settings.tz1_is_24h != 0, tz1_buf, sizeof(tz1_buf));
+  int tz2_hr = format_tz_time(now, s_state.settings.tz2_offset_min, s_state.settings.tz2_is_24h != 0, tz2_buf, sizeof(tz2_buf));
 
   bool is_sunset = true;
   time_t sun_time = 0;
@@ -295,20 +311,43 @@ static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const R
 #endif
 
   // Col 1: TZ1 (default UTC)
-  graphics_context_set_text_color(ctx, pal->muted);
+  GColor tz1_fg = pal->fg, tz1_muted = pal->muted, tz1_bg = pal->bg;
+  bool tz1_tinted = false;
+  if (s_state.settings.shade_sub && tz1_hr >= 0) {
+    bool is_darker = model_is_hour_shaded(tz1_hr, s_state.settings.shade_window);
+    if (theme_time_slot_colors(pal->is_dark, is_darker, &tz1_bg, &tz1_fg, &tz1_muted)) {
+      graphics_context_set_fill_color(ctx, tz1_bg);
+      graphics_fill_rect(ctx, GRect(col1_x, band3_y, col1_w, BAND3_H), 0, GCornerNone);
+      tz1_tinted = true;
+    }
+  }
+  graphics_context_set_text_color(ctx, tz1_muted);
   graphics_draw_text(ctx, s_state.settings.tz1_label, f_lbl, GRect(col1_x, lbl_y, col1_w, 16),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_context_set_text_color(ctx, tz1_fg);
   graphics_draw_text(ctx, tz1_buf, f_val, GRect(col1_x, val_y, col1_w, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 
   // Col 2: TZ2 (default IST)
-  graphics_context_set_text_color(ctx, pal->muted);
+  GColor tz2_fg = pal->fg, tz2_muted = pal->muted, tz2_bg = pal->bg;
+  bool tz2_tinted = false;
+  if (s_state.settings.shade_sub && tz2_hr >= 0) {
+    bool is_darker = model_is_hour_shaded(tz2_hr, s_state.settings.shade_window);
+    if (theme_time_slot_colors(pal->is_dark, is_darker, &tz2_bg, &tz2_fg, &tz2_muted)) {
+      graphics_context_set_fill_color(ctx, tz2_bg);
+      graphics_fill_rect(ctx, GRect(col2_x, band3_y, col2_w, BAND3_H), 0, GCornerNone);
+      tz2_tinted = true;
+    }
+  }
+  graphics_context_set_text_color(ctx, tz2_muted);
   graphics_draw_text(ctx, s_state.settings.tz2_label, f_lbl, GRect(col2_x, lbl_y, col2_w, 16),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_context_set_text_color(ctx, tz2_fg);
   graphics_draw_text(ctx, tz2_buf, f_val, GRect(col2_x, val_y, col2_w, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  if (out_tz1_tinted) *out_tz1_tinted = tz1_tinted;
+  if (out_tz2_tinted) *out_tz2_tinted = tz2_tinted;
 
   // Col 3: Sunset / Sunrise
   const char *sun_lbl = has_sun ? (is_sunset ? "SET" : "RISE") : "SUN";
@@ -464,6 +503,18 @@ static void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const Rat
 
   // ---- Col 3: UV Index ----
   GColor uv_col = theme_uv_color(pal->is_dark, w->uv_index);
+  GColor uv_hdr_col = pal->muted;
+  GColor uv_icon_col = uv_col;
+  GColor uv_bg = pal->bg;
+  GColor uv_fg = uv_col;
+  if (s_state.settings.uv_tint && theme_uv_tint_colors(pal->is_dark, w->uv_index, &uv_bg, &uv_fg)) {
+    graphics_context_set_fill_color(ctx, uv_bg);
+    graphics_fill_rect(ctx, GRect(col3_x, band4_y, col3_w, SCREEN_H - band4_y), 0, GCornerNone);
+    uv_col = uv_fg;
+    uv_hdr_col = uv_fg;
+    uv_icon_col = uv_fg;
+  }
+
   const char *uv_lbl = "UV";
   GSize uv_l_sz = graphics_text_layout_get_content_size(
       uv_lbl, f_hdr, GRect(0, 0, col3_w, 16),
@@ -473,8 +524,8 @@ static void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const Rat
   int u_total = u_icon_w + u_gap + uv_l_sz.w;
   int ux = col3_x + (col3_w - u_total) / 2;
 
-  icons_draw_uv(ctx, ux, hdr_y + 5, uv_col);
-  graphics_context_set_text_color(ctx, pal->muted);
+  icons_draw_uv(ctx, ux, hdr_y + 5, uv_icon_col);
+  graphics_context_set_text_color(ctx, uv_hdr_col);
   graphics_draw_text(ctx, uv_lbl, f_hdr, GRect(ux + u_icon_w + u_gap, hdr_y, uv_l_sz.w + 2, 16),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
@@ -524,7 +575,16 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, pal.bg);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  // Draw crisp 1px grid dividers
+  // Draw bands (cell backgrounds paint cleanly inside cell interiors)
+  draw_band1_header(ctx, local, &pal);
+  bool main_tinted = draw_band2_clock(ctx, band2_h, local, &pal);
+  bool tz1_tinted = false, tz2_tinted = false;
+  draw_band3_zones_sun(ctx, band3_y, now, &pal, &tz1_tinted, &tz2_tinted);
+  if (show_band4) {
+    draw_band4_weather(ctx, band4_y, now, &pal);
+  }
+
+  // Draw crisp 1px grid dividers on top
   graphics_context_set_stroke_color(ctx, pal.divider);
   graphics_context_set_stroke_width(ctx, 1);
 
@@ -540,13 +600,22 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, v_end_y));
   graphics_draw_line(ctx, GPoint(COL_X2, band3_y), GPoint(COL_X2, v_end_y));
 
-  // Draw bands
-  draw_band1_header(ctx, local, &pal);
-  draw_band2_clock(ctx, band2_h, local, &pal);
-  draw_band3_zones_sun(ctx, band3_y, now, &pal);
-  if (show_band4) {
-    draw_band4_weather(ctx, band4_y, now, &pal);
+#if defined(PBL_COLOR)
+  // Ensure dividers remain razor-sharp whenever adjacent shaded cells share the same tone as pal.divider
+  GColor seam = is_dark ? GColorBlack : GColorDarkGray;
+  graphics_context_set_stroke_color(ctx, seam);
+  if (tz1_tinted && tz2_tinted) {
+    graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, div3_y - 1));
   }
+  if (main_tinted) {
+    if (tz1_tinted) graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(COL_X1, div2_y));
+    if (tz2_tinted) graphics_draw_line(ctx, GPoint(COL_X1, div2_y), GPoint(COL_X2, div2_y));
+  }
+#else
+  (void)main_tinted;
+  (void)tz1_tinted;
+  (void)tz2_tinted;
+#endif
 }
 
 // ---------------------------------------------------------------- services & messaging
@@ -664,6 +733,22 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
       s_state.settings.theme_mode = (uint8_t)m;
       settings_dirty = true;
     }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_ShadeMain))) {
+    s_state.settings.shade_main = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_ShadeSub))) {
+    s_state.settings.shade_sub = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_ShadeWindow))) {
+    s_state.settings.shade_window = (t->value->int32 == SHADE_WINDOW_NIGHT) ? SHADE_WINDOW_NIGHT : SHADE_WINDOW_PM;
+    settings_dirty = true;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_UvTint))) {
+    s_state.settings.uv_tint = t->value->int32 ? 1 : 0;
+    settings_dirty = true;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_BtVibe))) {
     s_state.settings.bt_vibe = t->value->int32 ? 1 : 0;

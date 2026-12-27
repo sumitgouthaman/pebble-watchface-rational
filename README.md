@@ -30,7 +30,7 @@ A structured, high-contrast grid watchface built for **Pebble Time 2** (`emery`,
 
 - **Pebble Plugin System**: Subscribes directly to `phone/phone_state`, `weather/location`, `preferences/units` (°F/°C), and `preferences/weather_location` — no external API keys or Internet permissions required.
 - **Auto Day/Night & Reverse Themes**: Defaults to **Auto Reverse** (Dark during daytime, Light at night), switching automatically at local sunrise/sunset. Configurable in settings to Auto (Light day / Dark night), Always Dark, or Always Light.
-- **Bundled Live Settings (`config.html`)**: Instant live updates for Theme Mode, saved Weather Location selector, customizable Row 3 timezone labels/zones/formats, and optional Bluetooth disconnect vibration.
+- **Bundled Live Settings (`config.html`)**: Instant live updates for Theme Mode, saved Weather Location selector, customizable Row 3 timezone labels/zones/formats, optional Bluetooth disconnect vibration, and optional Pebble Time 2 color shading (all off by default: Row 3 / Main Clock AM–PM or Night 6p–6a cell shading, and theme-matched WHO UV cell background tinting).
 - **Quick View & Offline Persistence**: Smoothly hides the weather row and resizes the clock band when Timeline Quick View opens; persists settings and last weather/solar data to watch flash storage.
 
 ## Build & Install

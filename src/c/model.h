@@ -4,7 +4,7 @@
 #define PERSIST_KEY_SETTINGS 1
 #define PERSIST_KEY_WEATHER  2
 
-#define SETTINGS_VERSION 1
+#define SETTINGS_VERSION 2
 #define WEATHER_VERSION  1
 
 #define TEMP_UNKNOWN (-999)
@@ -15,6 +15,11 @@ typedef enum {
   THEME_DARK         = 2, // Always Dark
   THEME_LIGHT        = 3  // Always Light
 } ThemeMode;
+
+typedef enum {
+  SHADE_WINDOW_PM    = 0, // Strict PM: 12:00 - 23:59
+  SHADE_WINDOW_NIGHT = 1  // Night hours: 18:00 - 05:59
+} ShadeWindow;
 
 typedef enum {
   COND_UNKNOWN       = 0,
@@ -38,6 +43,10 @@ typedef struct {
   char tz2_label[8];
   int16_t tz2_offset_min;
   uint8_t tz2_is_24h;
+  uint8_t shade_sub;
+  uint8_t shade_main;
+  uint8_t shade_window;
+  uint8_t uv_tint;
 } RationalSettings;
 
 typedef struct {
@@ -73,3 +82,4 @@ void model_save_weather(const RationalWeather *weather);
 bool model_is_daytime(const RationalState *state, time_t now);
 bool model_is_dark_theme(const RationalState *state, time_t now);
 bool model_next_sun_event(const RationalState *state, time_t now, bool *out_is_sunset, time_t *out_time);
+bool model_is_hour_shaded(int hour, uint8_t shade_window);

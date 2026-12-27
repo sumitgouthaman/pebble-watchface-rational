@@ -1,7 +1,7 @@
 {
   "name": "rational",
   "author": "Sumit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "keywords": [
     "pebble-app"
   ],
@@ -54,7 +54,11 @@
       "Tz2Label",
       "Tz2Offset",
       "Tz2Is24h",
-      "WatchReady"
+      "WatchReady",
+      "ShadeMain",
+      "ShadeSub",
+      "ShadeWindow",
+      "UvTint"
     ],
     "resources": {
       "media": []

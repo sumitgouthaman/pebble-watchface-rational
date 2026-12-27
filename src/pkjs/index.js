@@ -11,6 +11,10 @@ var TEMP_UNKNOWN = -999;
 
 var DEFAULT_SETTINGS = {
   themeMode: 0, // 0 = Auto Reverse (Dark day / Light night), 1 = Auto, 2 = Always Dark, 3 = Always Light
+  shadeSub: 0,
+  shadeMain: 0,
+  shadeWindow: 0, // 0 = Strict PM (12p-11:59p), 1 = Night (6p-5:59a)
+  uvTint: 0,
   btVibe: 0,
   locationId: '',
   tz1: { label: 'UTC', zone: 'UTC', offsetMin: 0, is24h: 1 },
@@ -81,6 +85,10 @@ function log(msg) {
 function cloneDefaults() {
   return {
     themeMode: DEFAULT_SETTINGS.themeMode,
+    shadeSub: DEFAULT_SETTINGS.shadeSub,
+    shadeMain: DEFAULT_SETTINGS.shadeMain,
+    shadeWindow: DEFAULT_SETTINGS.shadeWindow,
+    uvTint: DEFAULT_SETTINGS.uvTint,
     btVibe: DEFAULT_SETTINGS.btVibe,
     locationId: DEFAULT_SETTINGS.locationId,
     tz1: {
@@ -130,6 +138,10 @@ function loadSettings() {
     if (isNaN(mode) || mode < 0 || mode > 3) mode = def.themeMode;
     return {
       themeMode: mode,
+      shadeSub: parsed.shadeSub ? 1 : 0,
+      shadeMain: parsed.shadeMain ? 1 : 0,
+      shadeWindow: parseInt(parsed.shadeWindow, 10) === 1 ? 1 : 0,
+      uvTint: parsed.uvTint ? 1 : 0,
       btVibe: parsed.btVibe ? 1 : 0,
       locationId: typeof parsed.locationId === 'string' ? parsed.locationId : '',
       tz1: sanitizeTz(parsed.tz1, def.tz1),
@@ -146,6 +158,10 @@ function saveSettings(next) {
   if (isNaN(mode) || mode < 0 || mode > 3) mode = def.themeMode;
   settings = {
     themeMode: mode,
+    shadeSub: next && next.shadeSub ? 1 : 0,
+    shadeMain: next && next.shadeMain ? 1 : 0,
+    shadeWindow: parseInt(next && next.shadeWindow, 10) === 1 ? 1 : 0,
+    uvTint: next && next.uvTint ? 1 : 0,
     btVibe: next && next.btVibe ? 1 : 0,
     locationId: next && typeof next.locationId === 'string' ? next.locationId : '',
     tz1: sanitizeTz(next && next.tz1, def.tz1),
@@ -536,6 +552,10 @@ function buildPayload() {
     PhoneBatt: snapshot.PhoneBatt,
     PhoneCharging: snapshot.PhoneCharging,
     ThemeMode: settings.themeMode,
+    ShadeSub: settings.shadeSub,
+    ShadeMain: settings.shadeMain,
+    ShadeWindow: settings.shadeWindow,
+    UvTint: settings.uvTint,
     BtVibe: settings.btVibe,
     Tz1Label: settings.tz1.label,
     Tz1Offset: resolveZoneOffsetMin(settings.tz1),

@@ -1,6 +1,19 @@
 #include "model.h"
 #include <string.h>
 
+// Legacy v1 layout for seamless migration on upgrade
+typedef struct {
+  uint8_t version;
+  uint8_t theme_mode;
+  uint8_t bt_vibe;
+  char tz1_label[8];
+  int16_t tz1_offset_min;
+  uint8_t tz1_is_24h;
+  char tz2_label[8];
+  int16_t tz2_offset_min;
+  uint8_t tz2_is_24h;
+} RationalSettingsV1;
+
 static void set_default_settings(RationalSettings *s) {
   memset(s, 0, sizeof(*s));
   s->version = SETTINGS_VERSION;
@@ -12,6 +25,10 @@ static void set_default_settings(RationalSettings *s) {
   snprintf(s->tz2_label, sizeof(s->tz2_label), "IST");
   s->tz2_offset_min = 330;
   s->tz2_is_24h = 0;
+  s->shade_sub = 0;
+  s->shade_main = 0;
+  s->shade_window = SHADE_WINDOW_PM;
+  s->uv_tint = 0;
 }
 
 static void set_default_weather(RationalWeather *w) {
@@ -39,12 +56,30 @@ void model_init(RationalState *state) {
   set_default_weather(&state->weather);
 
   if (persist_exists(PERSIST_KEY_SETTINGS)) {
-    RationalSettings loaded;
-    int read = persist_read_data(PERSIST_KEY_SETTINGS, &loaded, sizeof(loaded));
-    if (read == (int)sizeof(loaded) && loaded.version == SETTINGS_VERSION) {
-      loaded.tz1_label[sizeof(loaded.tz1_label) - 1] = '\0';
-      loaded.tz2_label[sizeof(loaded.tz2_label) - 1] = '\0';
-      state->settings = loaded;
+    int size = persist_get_size(PERSIST_KEY_SETTINGS);
+    if (size == (int)sizeof(RationalSettings)) {
+      RationalSettings loaded;
+      if (persist_read_data(PERSIST_KEY_SETTINGS, &loaded, sizeof(loaded)) == (int)sizeof(loaded) &&
+          loaded.version == SETTINGS_VERSION) {
+        loaded.tz1_label[sizeof(loaded.tz1_label) - 1] = '\0';
+        loaded.tz2_label[sizeof(loaded.tz2_label) - 1] = '\0';
+        state->settings = loaded;
+      }
+    } else if (size == (int)sizeof(RationalSettingsV1)) {
+      RationalSettingsV1 v1;
+      if (persist_read_data(PERSIST_KEY_SETTINGS, &v1, sizeof(v1)) == (int)sizeof(v1) && v1.version == 1) {
+        state->settings.theme_mode = v1.theme_mode;
+        state->settings.bt_vibe = v1.bt_vibe;
+        memcpy(state->settings.tz1_label, v1.tz1_label, sizeof(state->settings.tz1_label));
+        state->settings.tz1_label[sizeof(state->settings.tz1_label) - 1] = '\0';
+        state->settings.tz1_offset_min = v1.tz1_offset_min;
+        state->settings.tz1_is_24h = v1.tz1_is_24h;
+        memcpy(state->settings.tz2_label, v1.tz2_label, sizeof(state->settings.tz2_label));
+        state->settings.tz2_label[sizeof(state->settings.tz2_label) - 1] = '\0';
+        state->settings.tz2_offset_min = v1.tz2_offset_min;
+        state->settings.tz2_is_24h = v1.tz2_is_24h;
+        model_save_settings(&state->settings);
+      }
     }
   }
 
@@ -149,4 +184,12 @@ bool model_next_sun_event(const RationalState *state, time_t now, bool *out_is_s
     *out_time = next_rise;
   }
   return true;
+}
+
+bool model_is_hour_shaded(int hour, uint8_t shade_window) {
+  if (hour < 0 || hour > 23) return false;
+  if (shade_window == SHADE_WINDOW_NIGHT) {
+    return (hour >= 18 || hour < 6);
+  }
+  return (hour >= 12);
 }
