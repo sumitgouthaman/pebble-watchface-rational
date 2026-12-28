@@ -6,7 +6,7 @@
 #define PERSIST_KEY_WEATHER_DETAIL 3
 #define PERSIST_KEY_CALENDAR       4
 
-#define SETTINGS_VERSION       3
+#define SETTINGS_VERSION       4
 #define WEATHER_VERSION        1
 #define WEATHER_DETAIL_VERSION 1
 #define CALENDAR_VERSION       1
@@ -28,6 +28,11 @@ typedef enum {
   SHADE_WINDOW_PM    = 0, // Strict PM: 12:00 - 23:59
   SHADE_WINDOW_NIGHT = 1  // Night hours: 18:00 - 05:59
 } ShadeWindow;
+
+typedef enum {
+  FLICK_DOUBLE = 0, // Two flicks within window to open from Main (default)
+  FLICK_SINGLE = 1  // Single flick advances immediately
+} FlickMode;
 
 typedef enum {
   COND_UNKNOWN       = 0,
@@ -64,6 +69,7 @@ typedef struct {
   uint8_t page_calendar;
   uint8_t page_weather;
   uint8_t page_timeout_sec;
+  uint8_t page_flick;
 } RationalSettings;
 
 typedef struct {

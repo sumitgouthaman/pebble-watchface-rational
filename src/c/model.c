@@ -35,6 +35,25 @@ typedef struct {
   uint8_t uv_tint;
 } RationalSettingsV2;
 
+typedef struct {
+  uint8_t version;
+  uint8_t theme_mode;
+  uint8_t bt_vibe;
+  char tz1_label[8];
+  int16_t tz1_offset_min;
+  uint8_t tz1_is_24h;
+  char tz2_label[8];
+  int16_t tz2_offset_min;
+  uint8_t tz2_is_24h;
+  uint8_t shade_sub;
+  uint8_t shade_main;
+  uint8_t shade_window;
+  uint8_t uv_tint;
+  uint8_t page_calendar;
+  uint8_t page_weather;
+  uint8_t page_timeout_sec;
+} RationalSettingsV3;
+
 static void set_default_settings(RationalSettings *s) {
   memset(s, 0, sizeof(*s));
   s->version = SETTINGS_VERSION;
@@ -53,6 +72,7 @@ static void set_default_settings(RationalSettings *s) {
   s->page_calendar = 0;
   s->page_weather = 0;
   s->page_timeout_sec = 8;
+  s->page_flick = FLICK_DOUBLE;
 }
 
 static void set_default_weather(RationalWeather *w) {
@@ -102,6 +122,7 @@ void model_init(RationalState *state) {
   // Share one static scratch buffer for persist reads so init() stays tiny on flint's 2KB stack
   static union {
     RationalSettings settings;
+    RationalSettingsV3 v3;
     RationalSettingsV2 v2;
     RationalSettingsV1 v1;
     RationalWeather weather;
@@ -124,7 +145,31 @@ void model_init(RationalState *state) {
         if (buf.settings.page_timeout_sec < 4 || buf.settings.page_timeout_sec > 30) {
           buf.settings.page_timeout_sec = 8;
         }
+        buf.settings.page_flick = (buf.settings.page_flick == FLICK_SINGLE) ? FLICK_SINGLE : FLICK_DOUBLE;
         state->settings = buf.settings;
+      }
+    } else if (size == (int)sizeof(RationalSettingsV3)) {
+      if (persist_read_data(PERSIST_KEY_SETTINGS, &buf.v3, sizeof(buf.v3)) == (int)sizeof(buf.v3) && buf.v3.version == 3) {
+        state->settings.theme_mode = buf.v3.theme_mode;
+        state->settings.bt_vibe = buf.v3.bt_vibe;
+        memcpy(state->settings.tz1_label, buf.v3.tz1_label, sizeof(state->settings.tz1_label));
+        state->settings.tz1_label[sizeof(state->settings.tz1_label) - 1] = '\0';
+        state->settings.tz1_offset_min = buf.v3.tz1_offset_min;
+        state->settings.tz1_is_24h = buf.v3.tz1_is_24h;
+        memcpy(state->settings.tz2_label, buf.v3.tz2_label, sizeof(state->settings.tz2_label));
+        state->settings.tz2_label[sizeof(state->settings.tz2_label) - 1] = '\0';
+        state->settings.tz2_offset_min = buf.v3.tz2_offset_min;
+        state->settings.tz2_is_24h = buf.v3.tz2_is_24h;
+        state->settings.shade_sub = buf.v3.shade_sub;
+        state->settings.shade_main = buf.v3.shade_main;
+        state->settings.shade_window = buf.v3.shade_window;
+        state->settings.uv_tint = buf.v3.uv_tint;
+        state->settings.page_calendar = buf.v3.page_calendar;
+        state->settings.page_weather = buf.v3.page_weather;
+        state->settings.page_timeout_sec = (buf.v3.page_timeout_sec >= 4 && buf.v3.page_timeout_sec <= 30)
+            ? buf.v3.page_timeout_sec : 8;
+        state->settings.page_flick = FLICK_DOUBLE;
+        model_save_settings(&state->settings);
       }
     } else if (size == (int)sizeof(RationalSettingsV2)) {
       if (persist_read_data(PERSIST_KEY_SETTINGS, &buf.v2, sizeof(buf.v2)) == (int)sizeof(buf.v2) && buf.v2.version == 2) {

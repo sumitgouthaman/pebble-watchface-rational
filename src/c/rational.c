@@ -13,7 +13,8 @@ static AppTimer *s_ready_timer;
 static AppTimer *s_page_timer;
 static uint8_t s_page_idx;
 static bool s_accel_subscribed;
-static uint32_t s_last_tap_ms;
+static uint32_t s_last_switch_ms;
+static uint32_t s_pending_tap_ms;
 
 static const char *const WDAYS[7] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
 static const char *const MONTHS[12] = {
@@ -700,6 +701,7 @@ static void cancel_page_timer(void) {
 
 static void reset_to_main_page(void) {
   cancel_page_timer();
+  s_pending_tap_ms = 0;
   if (s_page_idx != 0) {
     s_page_idx = 0;
     request_redraw();
@@ -709,6 +711,7 @@ static void reset_to_main_page(void) {
 static void page_timeout_cb(void *context) {
   (void)context;
   s_page_timer = NULL;
+  s_pending_tap_ms = 0;
   if (s_page_idx != 0) {
     s_page_idx = 0;
     request_redraw();
@@ -736,11 +739,28 @@ static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   uint16_t ms = 0;
   time_ms(&sec, &ms);
   uint32_t now_ms = (uint32_t)sec * 1000u + (uint32_t)ms;
-  if (s_last_tap_ms != 0 && (now_ms - s_last_tap_ms) < 350u) {
-    return; // Debounce rapid double-triggers
-  }
-  s_last_tap_ms = now_ms;
+  if (now_ms == 0) now_ms = 1u;
 
+  // Ignore residual shake right after a page switch
+  if (s_last_switch_ms != 0 && (now_ms - s_last_switch_ms) < 350u) {
+    return;
+  }
+
+  // On Main page in Double Flick mode (default), require 2 flicks within 200..1400 ms to open Page 1
+  if (s_page_idx == 0 && s_state.settings.page_flick == FLICK_DOUBLE) {
+    if (s_pending_tap_ms == 0 || (now_ms - s_pending_tap_ms) > 1400u) {
+      s_pending_tap_ms = now_ms;
+      return;
+    }
+    if ((now_ms - s_pending_tap_ms) < 200u) {
+      return; // Same-flick bounce
+    }
+    s_pending_tap_ms = 0;
+  } else {
+    s_pending_tap_ms = 0;
+  }
+
+  s_last_switch_ms = now_ms;
   s_page_idx = (uint8_t)((s_page_idx + 1) % count);
   cancel_page_timer();
   if (s_page_idx != 0) {
@@ -943,6 +963,9 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if (v >= 4 && v <= 30) {
       s_state.settings.page_timeout_sec = (uint8_t)v;
     }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PageFlick))) {
+    s_state.settings.page_flick = (tuple_to_int32(t) == FLICK_SINGLE) ? FLICK_SINGLE : FLICK_DOUBLE;
   }
 
   // Detailed Weather (Page 2)
