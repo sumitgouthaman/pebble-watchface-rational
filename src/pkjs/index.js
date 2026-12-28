@@ -138,6 +138,17 @@ function loadSettings() {
     if (!parsed || typeof parsed !== 'object') return def;
     var mode = parseInt(parsed.themeMode, 10);
     if (isNaN(mode) || mode < 0 || mode > 3) mode = def.themeMode;
+    var tz1 = sanitizeTz(parsed.tz1, def.tz1);
+    var tz2 = sanitizeTz(parsed.tz2, def.tz2);
+    // Self-heal settings affected by earlier config.html race where tz2 saved label "IST" + zone "UTC"
+    if (tz2.label === 'IST' && tz2.zone === 'UTC') {
+      tz2.zone = 'Asia/Kolkata';
+      tz2.offsetMin = 330;
+      try {
+        parsed.tz2 = tz2;
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsed));
+      } catch (e2) {}
+    }
     return {
       themeMode: mode,
       shadeSub: parsed.shadeSub ? 1 : 0,
@@ -146,8 +157,8 @@ function loadSettings() {
       uvTint: parsed.uvTint ? 1 : 0,
       btVibe: parsed.btVibe ? 1 : 0,
       locationId: typeof parsed.locationId === 'string' ? parsed.locationId : '',
-      tz1: sanitizeTz(parsed.tz1, def.tz1),
-      tz2: sanitizeTz(parsed.tz2, def.tz2)
+      tz1: tz1,
+      tz2: tz2
     };
   } catch (e) {
     return def;

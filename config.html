@@ -118,6 +118,14 @@
       border-top: none;
     }
     .hidden { display: none; }
+    fieldset.settings-group {
+      border: 0;
+      margin: 0;
+      padding: 0;
+    }
+    fieldset.settings-group:disabled {
+      opacity: 0.6;
+    }
     .danger-btn {
       width: 100%;
       padding: 12px;
@@ -149,6 +157,7 @@
     <p class="status" id="status">Connecting to watchface…</p>
   </header>
 
+  <fieldset id="controls" class="settings-group" disabled>
   <section class="card">
     <h2>Appearance</h2>
     <div class="field">
@@ -264,6 +273,7 @@
   </section>
 
   <button type="button" class="danger-btn" id="resetBtn">Reset to Defaults</button>
+  </fieldset>
 
   <script>
     var ZONES = [
@@ -328,8 +338,11 @@
     }
 
     function applyState(state) {
+      if (!state || !state.settings) return false;
       var s = state.settings;
-      el('themeMode').value = String(s.themeMode);
+      var tz1 = s.tz1 || {};
+      var tz2 = s.tz2 || {};
+      el('themeMode').value = String(s.themeMode !== undefined ? s.themeMode : 0);
       el('shadeSub').checked = !!s.shadeSub;
       el('shadeMain').checked = !!s.shadeMain;
       el('shadeWindow').value = String(s.shadeWindow || 0);
@@ -337,17 +350,18 @@
       el('btVibe').checked = !!s.btVibe;
       populateLocations(state.locations || [], s.locationId || '');
 
-      el('tz1Label').value = s.tz1.label || 'UTC';
-      el('tz1Is24h').value = s.tz1.is24h ? '1' : '0';
-      el('tz1Zone').value = s.tz1.zone || 'UTC';
-      el('tz1Offset').value = String(s.tz1.offsetMin || 0);
+      el('tz1Label').value = tz1.label || 'UTC';
+      el('tz1Is24h').value = tz1.is24h ? '1' : '0';
+      el('tz1Zone').value = tz1.zone || 'UTC';
+      el('tz1Offset').value = String(tz1.offsetMin !== undefined ? tz1.offsetMin : 0);
 
-      el('tz2Label').value = s.tz2.label || 'IST';
-      el('tz2Is24h').value = s.tz2.is24h ? '1' : '0';
-      el('tz2Zone').value = s.tz2.zone || 'Asia/Kolkata';
-      el('tz2Offset').value = String(s.tz2.offsetMin || 330);
+      el('tz2Label').value = tz2.label || 'IST';
+      el('tz2Is24h').value = tz2.is24h ? '1' : '0';
+      el('tz2Zone').value = tz2.zone || 'Asia/Kolkata';
+      el('tz2Offset').value = String(tz2.offsetMin !== undefined ? tz2.offsetMin : 330);
 
       syncCustomVisibility();
+      return true;
     }
 
     function collectSettings() {
@@ -411,6 +425,14 @@
 
     populateZones(el('tz1Zone'));
     populateZones(el('tz2Zone'));
+    // Initialize default form values accurately before PKJS state arrives
+    el('tz1Label').value = 'UTC';
+    el('tz1Zone').value = 'UTC';
+    el('tz1Offset').value = '0';
+    el('tz2Label').value = 'IST';
+    el('tz2Zone').value = 'Asia/Kolkata';
+    el('tz2Offset').value = '330';
+    syncCustomVisibility();
 
     el('themeMode').addEventListener('change', schedulePush);
     el('shadeSub').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
@@ -441,18 +463,37 @@
       });
     });
 
+    function loadInitialState(retriesLeft) {
+      Pebble.sendMessage('pkjs', { type: 'getState' }).then(function (state) {
+        if (!state || state.error || !state.settings) {
+          if (retriesLeft > 0) {
+            setTimeout(function () { loadInitialState(retriesLeft - 1); }, 500);
+            return;
+          }
+          el('liveBadge').textContent = 'Offline';
+          el('status').textContent = 'Could not load settings from watchface. Reopen settings to retry.';
+          return;
+        }
+        if (applyState(state)) {
+          ready = true;
+          el('controls').disabled = false;
+          el('liveBadge').textContent = 'Live';
+          el('status').textContent = 'Changes apply to your watch immediately.';
+        }
+      }, function () {
+        if (retriesLeft > 0) {
+          setTimeout(function () { loadInitialState(retriesLeft - 1); }, 500);
+          return;
+        }
+        el('liveBadge').textContent = 'Offline';
+        el('status').textContent = 'Waiting for watchface connection…';
+      });
+    }
+
     if (window.Pebble && Pebble.addEventListener) {
       Pebble.addEventListener('ready', function (event) {
         if (event && event.target && event.target !== 'pkjs') return;
-        Pebble.sendMessage('pkjs', { type: 'getState' }).then(function (state) {
-          ready = true;
-          applyState(state);
-          el('liveBadge').textContent = 'Live';
-          el('status').textContent = 'Changes apply to your watch immediately.';
-        }, function () {
-          el('liveBadge').textContent = 'Offline';
-          el('status').textContent = 'Waiting for watchface connection…';
-        });
+        loadInitialState(3);
       });
     } else {
       el('liveBadge').textContent = 'Preview';

@@ -567,7 +567,13 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   int band4_y = div3_y + 1;
 
   time_t now = time(NULL);
-  struct tm *local = localtime(&now);
+  struct tm local_copy;
+  struct tm *local_ptr = localtime(&now);
+  const struct tm *local = NULL;
+  if (local_ptr) {
+    local_copy = *local_ptr;
+    local = &local_copy;
+  }
   bool is_dark = model_is_dark_theme(&s_state, now);
   RationalPalette pal = theme_get_palette(is_dark);
 
@@ -664,6 +670,18 @@ static void unobstructed_did_change(void *context) {
   request_redraw();
 }
 
+static int32_t tuple_to_int32(const Tuple *t) {
+  if (!t) return 0;
+  if (t->type == TUPLE_UINT) {
+    if (t->length == 1) return (int32_t)t->value->uint8;
+    if (t->length == 2) return (int32_t)t->value->uint16;
+    return (int32_t)t->value->uint32;
+  }
+  if (t->length == 1) return (int32_t)t->value->int8;
+  if (t->length == 2) return (int32_t)t->value->int16;
+  return t->value->int32;
+}
+
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   (void)context;
   RationalWeather prev_weather = s_state.weather;
@@ -672,27 +690,35 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   Tuple *t;
 
   // Weather + Phone state (preserve cached values when incoming sentinel is unknown)
-  if ((t = dict_find(iter, MESSAGE_KEY_Temp)) && t->value->int32 != TEMP_UNKNOWN) {
-    s_state.weather.temp = (int16_t)t->value->int32;
-    s_state.weather.valid = 1;
+  if ((t = dict_find(iter, MESSAGE_KEY_Temp))) {
+    int32_t v = tuple_to_int32(t);
+    if (v != TEMP_UNKNOWN) {
+      s_state.weather.temp = (int16_t)v;
+      s_state.weather.valid = 1;
+    }
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_FeelsLike)) && t->value->int32 != TEMP_UNKNOWN) {
-    s_state.weather.feels_like = (int16_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_FeelsLike))) {
+    int32_t v = tuple_to_int32(t);
+    if (v != TEMP_UNKNOWN) s_state.weather.feels_like = (int16_t)v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_TempHigh)) && t->value->int32 != TEMP_UNKNOWN) {
-    s_state.weather.high = (int16_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_TempHigh))) {
+    int32_t v = tuple_to_int32(t);
+    if (v != TEMP_UNKNOWN) s_state.weather.high = (int16_t)v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_TempLow)) && t->value->int32 != TEMP_UNKNOWN) {
-    s_state.weather.low = (int16_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_TempLow))) {
+    int32_t v = tuple_to_int32(t);
+    if (v != TEMP_UNKNOWN) s_state.weather.low = (int16_t)v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_CondCode)) && t->value->int32 > 0) {
-    s_state.weather.cond_code = (uint8_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_CondCode))) {
+    int32_t v = tuple_to_int32(t);
+    if (v > 0) s_state.weather.cond_code = (uint8_t)v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_PrecipPct)) && t->value->int32 >= 0) {
-    s_state.weather.precip_pct = (int8_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_PrecipPct))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 0) s_state.weather.precip_pct = (int8_t)v;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PrecipSnow)) && s_state.weather.precip_pct >= 0) {
-    s_state.weather.precip_snow = t->value->int32 ? 1 : 0;
+    s_state.weather.precip_snow = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PrecipSub))) {
     const char *s = t->value->cstring;
@@ -701,46 +727,51 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
       snprintf(s_state.weather.precip_sub, sizeof(s_state.weather.precip_sub), "%s", s);
     }
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_UvIndex)) && t->value->int32 >= 0) {
-    s_state.weather.uv_index = (int8_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_UvIndex))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 0) s_state.weather.uv_index = (int8_t)v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_SunriseToday)) && t->value->int32 > 0) {
-    s_state.weather.sunrise_today = t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_SunriseToday))) {
+    int32_t v = tuple_to_int32(t);
+    if (v > 0) s_state.weather.sunrise_today = v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_SunsetToday)) && t->value->int32 > 0) {
-    s_state.weather.sunset_today = t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_SunsetToday))) {
+    int32_t v = tuple_to_int32(t);
+    if (v > 0) s_state.weather.sunset_today = v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_SunriseNext)) && t->value->int32 > 0) {
-    s_state.weather.sunrise_next = t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_SunriseNext))) {
+    int32_t v = tuple_to_int32(t);
+    if (v > 0) s_state.weather.sunrise_next = v;
   }
-  if ((t = dict_find(iter, MESSAGE_KEY_PhoneBatt)) && t->value->int32 >= 0) {
-    s_state.weather.phone_batt = (int8_t)t->value->int32;
+  if ((t = dict_find(iter, MESSAGE_KEY_PhoneBatt))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 0) s_state.weather.phone_batt = (int8_t)v;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_PhoneCharging))) {
-    s_state.weather.phone_charging = t->value->int32 ? 1 : 0;
+    s_state.weather.phone_charging = tuple_to_int32(t) ? 1 : 0;
   }
 
   // Settings
   if ((t = dict_find(iter, MESSAGE_KEY_ThemeMode))) {
-    int32_t m = t->value->int32;
+    int32_t m = tuple_to_int32(t);
     if (m >= 0 && m <= 3) {
       s_state.settings.theme_mode = (uint8_t)m;
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeMain))) {
-    s_state.settings.shade_main = t->value->int32 ? 1 : 0;
+    s_state.settings.shade_main = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeSub))) {
-    s_state.settings.shade_sub = t->value->int32 ? 1 : 0;
+    s_state.settings.shade_sub = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_ShadeWindow))) {
-    s_state.settings.shade_window = (t->value->int32 == SHADE_WINDOW_NIGHT) ? SHADE_WINDOW_NIGHT : SHADE_WINDOW_PM;
+    s_state.settings.shade_window = (tuple_to_int32(t) == SHADE_WINDOW_NIGHT) ? SHADE_WINDOW_NIGHT : SHADE_WINDOW_PM;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_UvTint))) {
-    s_state.settings.uv_tint = t->value->int32 ? 1 : 0;
+    s_state.settings.uv_tint = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_BtVibe))) {
-    s_state.settings.bt_vibe = t->value->int32 ? 1 : 0;
+    s_state.settings.bt_vibe = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Label))) {
     const char *s = t->value->cstring;
@@ -750,10 +781,10 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Offset))) {
-    s_state.settings.tz1_offset_min = (int16_t)t->value->int32;
+    s_state.settings.tz1_offset_min = (int16_t)tuple_to_int32(t);
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz1Is24h))) {
-    s_state.settings.tz1_is_24h = t->value->int32 ? 1 : 0;
+    s_state.settings.tz1_is_24h = tuple_to_int32(t) ? 1 : 0;
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Label))) {
     const char *s = t->value->cstring;
@@ -763,10 +794,10 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Offset))) {
-    s_state.settings.tz2_offset_min = (int16_t)t->value->int32;
+    s_state.settings.tz2_offset_min = (int16_t)tuple_to_int32(t);
   }
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Is24h))) {
-    s_state.settings.tz2_is_24h = t->value->int32 ? 1 : 0;
+    s_state.settings.tz2_is_24h = tuple_to_int32(t) ? 1 : 0;
   }
 
   // Only write flash and redraw when persisted state actually changed (saves flash wear & power)
