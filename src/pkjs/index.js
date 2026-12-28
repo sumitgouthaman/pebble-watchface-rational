@@ -1,9 +1,10 @@
 // Rational watchface — PebbleKit JS companion using Pebble SDK 4.44+ Plugin API
 //
 // Subscribes to built-in / active plugins:
-//   - phone/phone_state          -> phone battery level (+ charging state when available)
-//   - weather/location           -> temp, feels_like, high/low, condition, precip, hourly precip, UV, sunrise/sunset
-//   - preferences/units          -> user's °F / °C preference
+//   - phone/phone_state            -> phone battery level (+ charging state when available)
+//   - weather/location             -> current + optional detailed weather (hourly/daily/wind/humidity)
+//   - calendar/event               -> optional upcoming events (only subscribed when Calendar page is enabled)
+//   - preferences/units            -> user's °F / °C and wind speed preferences
 //   - preferences/weather_location -> saved weather locations for settings dropdown
 
 var SETTINGS_KEY = 'rational_settings_v1';
@@ -15,6 +16,9 @@ var DEFAULT_SETTINGS = {
   shadeMain: 0,
   shadeWindow: 0, // 0 = Strict PM (12p-11:59p), 1 = Night (6p-5:59a)
   uvTint: 0,
+  pageCal: 0,
+  pageWeather: 0,
+  pageTimeout: 8,
   btVibe: 0,
   locationId: '',
   tz1: { label: 'UTC', zone: 'UTC', offsetMin: 0, is24h: 1 },
@@ -49,11 +53,15 @@ var COND = {
   RAIN_AND_SNOW: 8
 };
 
+var COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
 var settings = loadSettings();
 var userTempUnit = ''; // '°F' or '°C' from preferences/units
+var userWindUnit = ''; // 'mph', 'km/h', 'm/s', 'knots'
 var savedLocations = [];
 var lastWeatherEnvelope = null;
 var lastPhoneEnvelope = null;
+var lastCalEnvelope = null;
 
 var snapshot = {
   Temp: TEMP_UNKNOWN,
@@ -69,14 +77,27 @@ var snapshot = {
   SunsetToday: 0,
   SunriseNext: 0,
   PhoneBatt: -1,
-  PhoneCharging: 0
+  PhoneCharging: 0,
+  // Detailed weather (Page 2)
+  WxCity: '',
+  WxCond: '',
+  WxHumid: -1,
+  WxWind: '',
+  WxHours: '',
+  WxDays: '',
+  // Calendar (Page 1)
+  CalStatus: 0, // 0=OK, 1=PERMISSION_DENIED, 2=UNAVAILABLE
+  CalData: ''
 };
 
 var pushTimer = null;
 var retryTimer = null;
 var forceFullPush = false;
 var lastAckedPayload = null;
-var subscriptions = [];
+var baseSubscriptions = [];
+var weatherSub = null;
+var calSub = null;
+var subscribedWeatherDetail = false;
 
 function log(msg) {
   console.log('[Rational] ' + msg);
@@ -91,6 +112,9 @@ function cloneDefaults() {
     shadeMain: DEFAULT_SETTINGS.shadeMain,
     shadeWindow: DEFAULT_SETTINGS.shadeWindow,
     uvTint: DEFAULT_SETTINGS.uvTint,
+    pageCal: DEFAULT_SETTINGS.pageCal,
+    pageWeather: DEFAULT_SETTINGS.pageWeather,
+    pageTimeout: DEFAULT_SETTINGS.pageTimeout,
     btVibe: DEFAULT_SETTINGS.btVibe,
     locationId: DEFAULT_SETTINGS.locationId,
     tz1: {
@@ -129,6 +153,12 @@ function sanitizeTz(tz, fallback) {
   };
 }
 
+function sanitizeTimeout(val) {
+  var t = parseInt(val, 10);
+  if (isNaN(t) || t < 4 || t > 30) return DEFAULT_SETTINGS.pageTimeout;
+  return t;
+}
+
 function loadSettings() {
   var def = cloneDefaults();
   try {
@@ -155,6 +185,9 @@ function loadSettings() {
       shadeMain: parsed.shadeMain ? 1 : 0,
       shadeWindow: parseInt(parsed.shadeWindow, 10) === 1 ? 1 : 0,
       uvTint: parsed.uvTint ? 1 : 0,
+      pageCal: parsed.pageCal ? 1 : 0,
+      pageWeather: parsed.pageWeather ? 1 : 0,
+      pageTimeout: sanitizeTimeout(parsed.pageTimeout),
       btVibe: parsed.btVibe ? 1 : 0,
       locationId: typeof parsed.locationId === 'string' ? parsed.locationId : '',
       tz1: tz1,
@@ -175,6 +208,9 @@ function saveSettings(next) {
     shadeMain: next && next.shadeMain ? 1 : 0,
     shadeWindow: parseInt(next && next.shadeWindow, 10) === 1 ? 1 : 0,
     uvTint: next && next.uvTint ? 1 : 0,
+    pageCal: next && next.pageCal ? 1 : 0,
+    pageWeather: next && next.pageWeather ? 1 : 0,
+    pageTimeout: sanitizeTimeout(next && next.pageTimeout),
     btVibe: next && next.btVibe ? 1 : 0,
     locationId: next && typeof next.locationId === 'string' ? next.locationId : '',
     tz1: sanitizeTz(next && next.tz1, def.tz1),
@@ -267,17 +303,22 @@ function readNumber(prop) {
   return null;
 }
 
+function convertTemp(val, unit) {
+  if (typeof val !== 'number' || isNaN(val)) return TEMP_UNKNOWN;
+  var u = unit || '';
+  if (userTempUnit === '°F' && u.indexOf('C') !== -1) {
+    return Math.round(val * 9 / 5 + 32);
+  }
+  if (userTempUnit === '°C' && u.indexOf('F') !== -1) {
+    return Math.round((val - 32) * 5 / 9);
+  }
+  return Math.round(val);
+}
+
 function readTemp(prop) {
   if (!prop) return TEMP_UNKNOWN;
   if (prop.numericValue && typeof prop.numericValue.value === 'number' && !isNaN(prop.numericValue.value)) {
-    var val = prop.numericValue.value;
-    var unit = prop.numericValue.unit || '';
-    if (userTempUnit === '°F' && unit.indexOf('C') !== -1) {
-      val = val * 9 / 5 + 32;
-    } else if (userTempUnit === '°C' && unit.indexOf('F') !== -1) {
-      val = (val - 32) * 5 / 9;
-    }
-    return Math.round(val);
+    return convertTemp(prop.numericValue.value, prop.numericValue.unit || '');
   }
   var txt = readText(prop);
   if (txt) {
@@ -334,6 +375,35 @@ function formatHourShort(epochSec, offsetMin) {
   return h12 + suffix;
 }
 
+function formatWind(speedProp, dirProp) {
+  var speedTxt = readText(speedProp);
+  if (!speedTxt && speedProp && speedProp.numericValue && typeof speedProp.numericValue.value === 'number') {
+    var val = speedProp.numericValue.value;
+    var u = speedProp.numericValue.unit || 'm/s';
+    var target = userWindUnit || (userTempUnit === '°F' ? 'mph' : 'km/h');
+    var mps = val;
+    if (u === 'km/h') mps = val / 3.6;
+    else if (u === 'mph') mps = val / 2.23694;
+    else if (u === 'knots') mps = val / 1.94384;
+    if (target === 'mph') speedTxt = Math.round(mps * 2.23694) + 'mph';
+    else if (target === 'knots') speedTxt = Math.round(mps * 1.94384) + 'kt';
+    else if (target === 'm/s') speedTxt = Math.round(mps) + 'm/s';
+    else speedTxt = Math.round(mps * 3.6) + 'km/h';
+  }
+  if (!speedTxt) return '';
+  speedTxt = speedTxt.replace(/\s+/g, '');
+  var dir = readNumber(dirProp);
+  if (dir !== null) {
+    var idx = Math.round((((dir % 360) + 360) % 360) / 45) % 8;
+    speedTxt = speedTxt + ' ' + COMPASS[idx];
+  }
+  return speedTxt.slice(0, 13);
+}
+
+function sanitizeField(str, maxLen) {
+  return String(str || '').replace(/[|\r\n;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
 // ---------------------------------------------------------------- plugin handlers
 
 function processPhone(envelope) {
@@ -382,7 +452,7 @@ function pickWeatherInstance(instances) {
 
 function updateLocationsFromWeather(instances) {
   if (!instances || !instances.length) return;
-  if (savedLocations.length) return; // prefer preferences/weather_location when available
+  if (savedLocations.length) return;
   var list = [];
   for (var i = 0; i < instances.length; i++) {
     var inst = instances[i];
@@ -390,6 +460,88 @@ function updateLocationsFromWeather(instances) {
     list.push({ id: inst.instanceId, name: name, current: i === 0 });
   }
   savedLocations = list;
+}
+
+function buildHourlyString(p, nowSec, utcOff) {
+  var hTemp = p.hourly_temperature && p.hourly_temperature.series;
+  if (!hTemp || hTemp.start === undefined || !hTemp.stepSec) return '';
+  var tVals = hTemp.numericValue && hTemp.numericValue.values;
+  var tUnit = (hTemp.numericValue && hTemp.numericValue.unit) || '';
+  var tTexts = hTemp.shortText && hTemp.shortText.values;
+  var hCodes = p.hourly_condition_code && p.hourly_condition_code.series &&
+               p.hourly_condition_code.series.longText && p.hourly_condition_code.series.longText.values;
+  var hPrec = p.hourly_precipitation && p.hourly_precipitation.series &&
+              p.hourly_precipitation.series.numericValue && p.hourly_precipitation.series.numericValue.values;
+
+  var effOff = (typeof utcOff === 'number' && !isNaN(utcOff)) ? utcOff : -new Date().getTimezoneOffset();
+  var startIdx = Math.floor((nowSec - hTemp.start) / hTemp.stepSec) + 1;
+  if (startIdx < 0) startIdx = 0;
+
+  var parts = [];
+  var maxLen = (tVals && tVals.length) || (tTexts && tTexts.length) || 0;
+  for (var i = 0; i < 4 && (startIdx + i) < maxLen; i++) {
+    var idx = startIdx + i;
+    var temp = TEMP_UNKNOWN;
+    if (tVals && typeof tVals[idx] === 'number' && !isNaN(tVals[idx])) {
+      temp = convertTemp(tVals[idx], tUnit);
+    } else if (tTexts && tTexts[idx]) {
+      var m = String(tTexts[idx]).match(/-?\d+/);
+      if (m) temp = parseInt(m[0], 10);
+    }
+    if (temp === TEMP_UNKNOWN) continue;
+    var epoch = hTemp.start + idx * hTemp.stepSec;
+    var hr = new Date((epoch + effOff * 60) * 1000).getUTCHours();
+    var cond = mapConditionCode(hCodes && hCodes[idx], '');
+    var prec = (hPrec && typeof hPrec[idx] === 'number' && !isNaN(hPrec[idx])) ? Math.round(hPrec[idx]) : -1;
+    parts.push(hr + ',' + temp + ',' + cond + ',' + prec);
+  }
+  return parts.join(';');
+}
+
+function buildDailyString(p, nowSec, utcOff) {
+  var dHi = p.daily_high && p.daily_high.series;
+  var dLo = p.daily_low && p.daily_low.series;
+  if (!dHi || !dLo || dHi.start === undefined || !dHi.stepSec) return '';
+  var hiVals = dHi.numericValue && dHi.numericValue.values;
+  var hiUnit = (dHi.numericValue && dHi.numericValue.unit) || '';
+  var loVals = dLo.numericValue && dLo.numericValue.values;
+  var loUnit = (dLo.numericValue && dLo.numericValue.unit) || '';
+  var hiTexts = dHi.shortText && dHi.shortText.values;
+  var loTexts = dLo.shortText && dLo.shortText.values;
+  var dCodes = p.daily_condition_code && p.daily_condition_code.series &&
+               p.daily_condition_code.series.longText && p.daily_condition_code.series.longText.values;
+  var dPrec = p.daily_precipitation && p.daily_precipitation.series &&
+              p.daily_precipitation.series.numericValue && p.daily_precipitation.series.numericValue.values;
+
+  var effOff = (typeof utcOff === 'number' && !isNaN(utcOff)) ? utcOff : -new Date().getTimezoneOffset();
+  var todayIdx = Math.floor((nowSec - dHi.start) / dHi.stepSec);
+  var startIdx = (todayIdx < 0) ? 0 : todayIdx + 1; // start from tomorrow
+
+  var parts = [];
+  var maxLen = (hiVals && hiVals.length) || (hiTexts && hiTexts.length) || 0;
+  for (var i = 0; i < 3 && (startIdx + i) < maxLen; i++) {
+    var idx = startIdx + i;
+    var hi = TEMP_UNKNOWN;
+    var lo = TEMP_UNKNOWN;
+    if (hiVals && typeof hiVals[idx] === 'number' && !isNaN(hiVals[idx])) hi = convertTemp(hiVals[idx], hiUnit);
+    else if (hiTexts && hiTexts[idx]) {
+      var mh = String(hiTexts[idx]).match(/-?\d+/);
+      if (mh) hi = parseInt(mh[0], 10);
+    }
+    if (loVals && typeof loVals[idx] === 'number' && !isNaN(loVals[idx])) lo = convertTemp(loVals[idx], loUnit);
+    else if (loTexts && loTexts[idx]) {
+      var ml = String(loTexts[idx]).match(/-?\d+/);
+      if (ml) lo = parseInt(ml[0], 10);
+    }
+    if (hi === TEMP_UNKNOWN || lo === TEMP_UNKNOWN) continue;
+    var epoch = dHi.start + idx * dHi.stepSec;
+    // Add 12h so weekday calculation is always solidly midday in local time
+    var wday = new Date((epoch + effOff * 60 + 43200) * 1000).getUTCDay();
+    var cond = mapConditionCode(dCodes && dCodes[idx], '');
+    var prec = (dPrec && typeof dPrec[idx] === 'number' && !isNaN(dPrec[idx])) ? Math.round(dPrec[idx]) : -1;
+    parts.push(wday + ',' + hi + ',' + lo + ',' + cond + ',' + prec);
+  }
+  return parts.join(';');
 }
 
 function processWeather(envelope) {
@@ -505,7 +657,6 @@ function processWeather(envelope) {
       }
     }
   } else {
-    // Fallback when plugin doesn't provide hourly_precipitation
     if (!precipSnow && p.daily_condition_code && p.daily_condition_code.series &&
         p.daily_condition_code.series.longText && p.daily_condition_code.series.longText.values) {
       var todayCode = p.daily_condition_code.series.longText.values[0];
@@ -522,19 +673,70 @@ function processWeather(envelope) {
   snapshot.PrecipSnow = precipSnow;
   snapshot.PrecipSub = precipSub;
 
-  schedulePush();
+  // Detailed Weather page fields (only serialized when Detailed Weather page is enabled)
+  if (settings.pageWeather) {
+    snapshot.WxCity = sanitizeField(readText(p.name), 19);
+    snapshot.WxCond = sanitizeField(condTxt || readLongText(p.condition), 19);
+    var hum = readNumber(p.humidity);
+    snapshot.WxHumid = hum !== null ? Math.max(0, Math.min(100, Math.round(hum))) : -1;
+    snapshot.WxWind = formatWind(p.wind_speed, p.wind_direction);
+    snapshot.WxHours = buildHourlyString(p, nowSec, utcOff);
+    snapshot.WxDays = buildDailyString(p, nowSec, utcOff);
+  }
+
+  schedulePush(false);
+}
+
+function processCalendar(envelope) {
+  lastCalEnvelope = envelope;
+  snapshot.CalStatus = 0;
+  var instances = (envelope && envelope.instances) || [];
+  var nowSec = Math.floor(Date.now() / 1000);
+  var events = [];
+
+  for (var i = 0; i < instances.length; i++) {
+    var p = instances[i] && instances[i].properties;
+    if (!p) continue;
+    var startTs = readTimestamp(p.starts_at);
+    var endTs = readTimestamp(p.ends_at);
+    var allDay = (p.all_day && p.all_day.boolean && p.all_day.boolean.value) ? 1 : 0;
+    if (!startTs) continue;
+    if (endTs && endTs < nowSec) continue; // skip already-ended events
+    var title = sanitizeField(readLongText(p.name) || readText(p.name) || 'Event', 25);
+    events.push({ startTs: startTs, endTs: endTs || 0, allDay: allDay, title: title });
+  }
+
+  events.sort(function (a, b) {
+    if (a.startTs !== b.startTs) return a.startTs - b.startTs;
+    return b.allDay - a.allDay;
+  });
+
+  var lines = [];
+  for (var j = 0; j < events.length && lines.length < 5; j++) {
+    var ev = events[j];
+    lines.push(ev.startTs + '|' + ev.endTs + '|' + ev.allDay + '|' + ev.title);
+  }
+
+  snapshot.CalData = lines.join('\n');
+  schedulePush(false);
 }
 
 function processUnits(envelope) {
   if (!envelope || !envelope.instances || !envelope.instances.length) return;
   var p = envelope.instances[0].properties || {};
   var tempUnit = readText(p.temperature);
+  var windUnit = readText(p.wind_speed);
+  var changed = false;
   if (tempUnit && tempUnit !== userTempUnit) {
     userTempUnit = tempUnit;
-    log('User temperature unit: ' + userTempUnit);
-    if (lastWeatherEnvelope) {
-      processWeather(lastWeatherEnvelope);
-    }
+    changed = true;
+  }
+  if (windUnit && windUnit !== userWindUnit) {
+    userWindUnit = windUnit;
+    changed = true;
+  }
+  if (changed && lastWeatherEnvelope) {
+    processWeather(lastWeatherEnvelope);
   }
 }
 
@@ -562,6 +764,9 @@ function buildFullPayload() {
     ShadeMain: settings.shadeMain,
     ShadeWindow: settings.shadeWindow,
     UvTint: settings.uvTint,
+    PageCal: settings.pageCal,
+    PageWeather: settings.pageWeather,
+    PageTimeout: settings.pageTimeout,
     BtVibe: settings.btVibe,
     Tz1Label: settings.tz1.label,
     Tz1Offset: resolveZoneOffsetMin(settings.tz1),
@@ -589,6 +794,23 @@ function buildFullPayload() {
     payload.PhoneBatt = snapshot.PhoneBatt;
     payload.PhoneCharging = snapshot.PhoneCharging;
   }
+
+  if (settings.pageWeather) {
+    if (snapshot.WxCity) payload.WxCity = snapshot.WxCity;
+    if (snapshot.WxCond) payload.WxCond = snapshot.WxCond;
+    if (snapshot.WxHumid >= 0) payload.WxHumid = snapshot.WxHumid;
+    if (snapshot.WxWind) payload.WxWind = snapshot.WxWind;
+    if (snapshot.WxHours) payload.WxHours = snapshot.WxHours;
+    if (snapshot.WxDays) payload.WxDays = snapshot.WxDays;
+  }
+
+  if (settings.pageCal) {
+    payload.CalStatus = snapshot.CalStatus;
+    if (lastCalEnvelope || snapshot.CalData) {
+      payload.CalData = snapshot.CalData;
+    }
+  }
+
   return payload;
 }
 
@@ -644,51 +866,93 @@ function schedulePush(forceFull) {
 
 // ---------------------------------------------------------------- subscriptions
 
-function subscribeAll() {
-  for (var i = 0; i < subscriptions.length; i++) {
-    try { subscriptions[i].unsubscribe(); } catch (e) {}
+function syncOptionalSubscriptions() {
+  if (typeof Pebble.subscribeToSource !== 'function') return;
+
+  // Weather subscription: expand properties only when Detailed Weather page is enabled
+  var wantDetail = !!settings.pageWeather;
+  if (!weatherSub || wantDetail !== subscribedWeatherDetail) {
+    if (weatherSub) {
+      try { weatherSub.unsubscribe(); } catch (e) {}
+      weatherSub = null;
+    }
+    subscribedWeatherDetail = wantDetail;
+    var props = [
+      'name', 'temperature', 'feels_like', 'high', 'low',
+      'condition', 'condition_code', 'uv_index', 'precipitation',
+      'sunrise', 'sunset', 'daily_sunrise', 'daily_sunset',
+      'hourly_precipitation', 'hourly_condition_code',
+      'daily_condition_code', 'utc_offset'
+    ];
+    if (wantDetail) {
+      props = props.concat([
+        'humidity', 'wind_speed', 'wind_direction',
+        'hourly_temperature', 'daily_high', 'daily_low', 'daily_precipitation'
+      ]);
+    }
+    weatherSub = Pebble.subscribeToSource({
+      category: 'weather',
+      item: 'location',
+      properties: props,
+      onData: processWeather,
+      onError: function (err) { log('weather/location error: ' + (err && err.code)); }
+    });
   }
-  subscriptions = [];
+
+  // Calendar subscription: only active when Calendar page is enabled (avoids prompting Calendar permission otherwise)
+  if (settings.pageCal && !calSub) {
+    calSub = Pebble.subscribeToSource({
+      category: 'calendar',
+      item: 'event',
+      properties: ['name', 'starts_at', 'ends_at', 'all_day'],
+      limit: 10,
+      onData: processCalendar,
+      onError: function (err) {
+        var code = err && err.code;
+        log('calendar/event error: ' + code);
+        snapshot.CalStatus = (code === 'PERMISSION_DENIED') ? 1 : 2;
+        schedulePush(false);
+      }
+    });
+  } else if (!settings.pageCal && calSub) {
+    try { calSub.unsubscribe(); } catch (e) {}
+    calSub = null;
+  }
+}
+
+function subscribeAll() {
+  for (var i = 0; i < baseSubscriptions.length; i++) {
+    try { baseSubscriptions[i].unsubscribe(); } catch (e) {}
+  }
+  baseSubscriptions = [];
 
   if (typeof Pebble.subscribeToSource !== 'function') {
     log('Pebble.subscribeToSource not available on this host');
     return;
   }
 
-  subscriptions.push(Pebble.subscribeToSource({
+  baseSubscriptions.push(Pebble.subscribeToSource({
     category: 'preferences',
     item: 'units',
     onData: processUnits,
     onError: function (err) { log('preferences/units error: ' + (err && err.code)); }
   }));
 
-  subscriptions.push(Pebble.subscribeToSource({
+  baseSubscriptions.push(Pebble.subscribeToSource({
     category: 'preferences',
     item: 'weather_location',
     onData: processSavedLocations,
     onError: function (err) { log('preferences/weather_location error: ' + (err && err.code)); }
   }));
 
-  subscriptions.push(Pebble.subscribeToSource({
+  baseSubscriptions.push(Pebble.subscribeToSource({
     category: 'phone',
     item: 'phone_state',
     onData: processPhone,
     onError: function (err) { log('phone/phone_state error: ' + (err && err.code)); }
   }));
 
-  subscriptions.push(Pebble.subscribeToSource({
-    category: 'weather',
-    item: 'location',
-    properties: [
-      'name', 'temperature', 'feels_like', 'high', 'low',
-      'condition', 'condition_code', 'uv_index', 'precipitation',
-      'sunrise', 'sunset', 'daily_sunrise', 'daily_sunset',
-      'hourly_precipitation', 'hourly_condition_code',
-      'daily_condition_code', 'utc_offset'
-    ],
-    onData: processWeather,
-    onError: function (err) { log('weather/location error: ' + (err && err.code)); }
-  }));
+  syncOptionalSubscriptions();
 }
 
 // ---------------------------------------------------------------- config page messaging
@@ -701,19 +965,21 @@ Pebble.addEventListener('configmessage', function (e) {
       return;
     case 'saveSettings':
       saveSettings(msg.settings);
+      syncOptionalSubscriptions();
       if (lastWeatherEnvelope) {
         processWeather(lastWeatherEnvelope);
       } else {
-        schedulePush();
+        schedulePush(false);
       }
       e.respond({ ok: true, settings: settings });
       return;
     case 'resetDefaults':
       saveSettings(cloneDefaults());
+      syncOptionalSubscriptions();
       if (lastWeatherEnvelope) {
         processWeather(lastWeatherEnvelope);
       } else {
-        schedulePush();
+        schedulePush(false);
       }
       e.respond({ settings: settings, locations: savedLocations });
       return;

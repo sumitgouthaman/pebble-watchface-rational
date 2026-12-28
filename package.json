@@ -1,7 +1,7 @@
 {
   "name": "rational",
   "author": "Sumit",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "keywords": [
     "pebble-app"
   ],
@@ -29,6 +29,11 @@
         "name": "Location",
         "reason": "To show local weather, forecast, and sunrise/sunset times",
         "required": true
+      },
+      {
+        "name": "Calendar",
+        "reason": "To show upcoming events on the optional Calendar flick page",
+        "required": false
       }
     ],
     "messageKeys": [
@@ -58,7 +63,18 @@
       "ShadeMain",
       "ShadeSub",
       "ShadeWindow",
-      "UvTint"
+      "UvTint",
+      "PageCal",
+      "PageWeather",
+      "PageTimeout",
+      "CalStatus",
+      "CalData",
+      "WxCity",
+      "WxCond",
+      "WxHumid",
+      "WxWind",
+      "WxHours",
+      "WxDays"
     ],
     "resources": {
       "media": []

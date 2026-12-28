@@ -1,13 +1,21 @@
 #pragma once
 #include <pebble.h>
 
-#define PERSIST_KEY_SETTINGS 1
-#define PERSIST_KEY_WEATHER  2
+#define PERSIST_KEY_SETTINGS       1
+#define PERSIST_KEY_WEATHER        2
+#define PERSIST_KEY_WEATHER_DETAIL 3
+#define PERSIST_KEY_CALENDAR       4
 
-#define SETTINGS_VERSION 2
-#define WEATHER_VERSION  1
+#define SETTINGS_VERSION       3
+#define WEATHER_VERSION        1
+#define WEATHER_DETAIL_VERSION 1
+#define CALENDAR_VERSION       1
 
-#define TEMP_UNKNOWN (-999)
+#define TEMP_UNKNOWN   (-999)
+#define WX_MAX_HOURS   4
+#define WX_MAX_DAYS    3
+#define CAL_MAX_EVENTS 5
+#define CAL_TITLE_LEN  26
 
 typedef enum {
   THEME_AUTO_REVERSE = 0, // Dark during day, Light during night (default)
@@ -33,6 +41,12 @@ typedef enum {
   COND_RAIN_AND_SNOW = 8
 } WeatherCondition;
 
+typedef enum {
+  CAL_STATUS_OK                = 0,
+  CAL_STATUS_PERMISSION_DENIED = 1,
+  CAL_STATUS_UNAVAILABLE       = 2
+} CalStatus;
+
 typedef struct {
   uint8_t version;
   uint8_t theme_mode;
@@ -47,6 +61,9 @@ typedef struct {
   uint8_t shade_main;
   uint8_t shade_window;
   uint8_t uv_tint;
+  uint8_t page_calendar;
+  uint8_t page_weather;
+  uint8_t page_timeout_sec;
 } RationalSettings;
 
 typedef struct {
@@ -69,8 +86,44 @@ typedef struct {
 } RationalWeather;
 
 typedef struct {
+  uint8_t version;
+  char city[20];
+  char cond_text[20];
+  int8_t humidity; // -1 unknown, 0..100
+  char wind_text[14];
+  uint8_t hour_count;
+  uint8_t hour_hr[WX_MAX_HOURS];
+  int16_t hour_temp[WX_MAX_HOURS];
+  uint8_t hour_cond[WX_MAX_HOURS];
+  int8_t hour_precip[WX_MAX_HOURS];
+  uint8_t day_count;
+  uint8_t day_wday[WX_MAX_DAYS];
+  int16_t day_hi[WX_MAX_DAYS];
+  int16_t day_lo[WX_MAX_DAYS];
+  uint8_t day_cond[WX_MAX_DAYS];
+  int8_t day_precip[WX_MAX_DAYS];
+} RationalWeatherDetail;
+
+typedef struct {
+  int32_t start_ts;
+  int32_t end_ts;
+  uint8_t all_day;
+  char title[CAL_TITLE_LEN];
+} CalEvent;
+
+typedef struct {
+  uint8_t version;
+  uint8_t status;
+  uint8_t count;
+  uint8_t synced;
+  CalEvent events[CAL_MAX_EVENTS];
+} RationalCalendar;
+
+typedef struct {
   RationalSettings settings;
   RationalWeather weather;
+  RationalWeatherDetail weather_detail;
+  RationalCalendar calendar;
   BatteryChargeState watch_batt;
   bool bt_connected;
 } RationalState;
@@ -78,8 +131,15 @@ typedef struct {
 void model_init(RationalState *state);
 void model_save_settings(const RationalSettings *settings);
 void model_save_weather(const RationalWeather *weather);
+void model_save_weather_detail(const RationalWeatherDetail *detail);
+void model_save_calendar(const RationalCalendar *cal);
+
+void model_parse_calendar(const char *raw, RationalCalendar *out);
+void model_parse_wx_hours(const char *raw, RationalWeatherDetail *out);
+void model_parse_wx_days(const char *raw, RationalWeatherDetail *out);
 
 bool model_is_daytime(const RationalState *state, time_t now);
 bool model_is_dark_theme(const RationalState *state, time_t now);
 bool model_next_sun_event(const RationalState *state, time_t now, bool *out_is_sunset, time_t *out_time);
+bool model_get_sun_times(const RationalState *state, time_t now, time_t *out_rise, time_t *out_set);
 bool model_is_hour_shaded(int hour, uint8_t shade_window);

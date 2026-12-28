@@ -202,6 +202,34 @@
   </section>
 
   <section class="card">
+    <h2>Wrist-Flick Pages</h2>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Calendar page (Today &amp; Later)</span>
+        <input type="checkbox" id="pageCal">
+      </label>
+      <p class="hint">Shows upcoming events from your phone's Calendar plugin on wrist flick.</p>
+    </div>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Detailed Weather page</span>
+        <input type="checkbox" id="pageWeather">
+      </label>
+      <p class="hint">Shows humidity, wind, sunrise/sunset, hourly forecast, and 3-day outlook on flick.</p>
+    </div>
+    <div class="field hidden" id="pageTimeoutRow">
+      <label for="pageTimeout">Auto-return to clock</label>
+      <select id="pageTimeout">
+        <option value="6">After 6 seconds</option>
+        <option value="8">After 8 seconds</option>
+        <option value="12">After 12 seconds</option>
+        <option value="20">After 20 seconds</option>
+      </select>
+      <p class="hint">Wrist-flick sensor is only active when at least one extra page is enabled.</p>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Weather</h2>
     <div class="field">
       <label for="locationId">Weather Location</label>
@@ -335,6 +363,8 @@
       el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
       var anyShade = el('shadeSub').checked || el('shadeMain').checked;
       el('shadeWindowRow').className = anyShade ? 'field' : 'field hidden';
+      var anyPage = el('pageCal').checked || el('pageWeather').checked;
+      el('pageTimeoutRow').className = anyPage ? 'field' : 'field hidden';
     }
 
     function applyState(state) {
@@ -347,6 +377,9 @@
       el('shadeMain').checked = !!s.shadeMain;
       el('shadeWindow').value = String(s.shadeWindow || 0);
       el('uvTint').checked = !!s.uvTint;
+      el('pageCal').checked = !!s.pageCal;
+      el('pageWeather').checked = !!s.pageWeather;
+      el('pageTimeout').value = String(s.pageTimeout || 8);
       el('btVibe').checked = !!s.btVibe;
       populateLocations(state.locations || [], s.locationId || '');
 
@@ -373,6 +406,9 @@
         shadeMain: el('shadeMain').checked ? 1 : 0,
         shadeWindow: parseInt(el('shadeWindow').value, 10) === 1 ? 1 : 0,
         uvTint: el('uvTint').checked ? 1 : 0,
+        pageCal: el('pageCal').checked ? 1 : 0,
+        pageWeather: el('pageWeather').checked ? 1 : 0,
+        pageTimeout: parseInt(el('pageTimeout').value, 10) || 8,
         btVibe: el('btVibe').checked ? 1 : 0,
         locationId: el('locationId').value || '',
         tz1: {
@@ -439,6 +475,9 @@
     el('shadeMain').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
     el('shadeWindow').addEventListener('change', schedulePush);
     el('uvTint').addEventListener('change', schedulePush);
+    el('pageCal').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('pageWeather').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('pageTimeout').addEventListener('change', schedulePush);
     el('locationId').addEventListener('change', schedulePush);
     el('btVibe').addEventListener('change', schedulePush);
     el('tz1Label').addEventListener('input', schedulePush);

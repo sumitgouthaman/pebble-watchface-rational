@@ -4,11 +4,16 @@
 #include "theme.h"
 #include "icons.h"
 #include "clock_font.h"
+#include "pages.h"
 
 static Window *s_window;
 static Layer *s_canvas_layer;
 static RationalState s_state;
 static AppTimer *s_ready_timer;
+static AppTimer *s_page_timer;
+static uint8_t s_page_idx;
+static bool s_accel_subscribed;
+static uint32_t s_last_tap_ms;
 
 static const char *const WDAYS[7] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
 static const char *const MONTHS[12] = {
@@ -115,7 +120,7 @@ static int draw_battery_widget_right(GContext *ctx, int right_x, GFont f_batt, i
   return start_x;
 }
 
-static void draw_band1_header(GContext *ctx, const struct tm *local, const RationalPalette *pal) {
+static __attribute__((noinline)) void draw_band1_header(GContext *ctx, const struct tm *local, const RationalPalette *pal) {
   char date_buf[20];
   if (local && local->tm_wday >= 0 && local->tm_wday < 7 && local->tm_mon >= 0 && local->tm_mon < 12) {
     snprintf(date_buf, sizeof(date_buf), "%s, %d %s", WDAYS[local->tm_wday], local->tm_mday, MONTHS[local->tm_mon]);
@@ -196,7 +201,7 @@ static void draw_band1_header(GContext *ctx, const struct tm *local, const Ratio
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
-static bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
+static __attribute__((noinline)) bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
   char time_buf[8];
   const char *ampm = "AM";
   bool tinted = false;
@@ -275,7 +280,7 @@ static bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local,
   return tinted;
 }
 
-static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const RationalPalette *pal,
+static __attribute__((noinline)) void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const RationalPalette *pal,
                                  bool *out_tz1_tinted, bool *out_tz2_tinted) {
   char tz1_buf[10];
   char tz2_buf[10];
@@ -369,7 +374,7 @@ static void draw_band3_zones_sun(GContext *ctx, int band3_y, time_t now, const R
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
-static void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const RationalPalette *pal) {
+static __attribute__((noinline)) void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const RationalPalette *pal) {
   const RationalWeather *w = &s_state.weather;
   bool is_night = !model_is_daytime(&s_state, now);
 
@@ -548,11 +553,16 @@ static void draw_band4_weather(GContext *ctx, int band4_y, time_t now, const Rat
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
-static void canvas_update_proc(Layer *layer, GContext *ctx) {
-  GRect bounds = layer_get_bounds(layer);
-  GRect unobstructed = layer_get_unobstructed_bounds(layer);
-  bool show_band4 = (unobstructed.size.h >= SCREEN_H - 6);
+static int get_active_pages(RationalPage out[3]) {
+  int n = 0;
+  out[n++] = PAGE_MAIN;
+  if (s_state.settings.page_calendar) out[n++] = PAGE_CALENDAR;
+  if (s_state.settings.page_weather)  out[n++] = PAGE_WEATHER;
+  return n;
+}
 
+static __attribute__((noinline)) void draw_main_page(GContext *ctx, GRect unobstructed, bool show_band4,
+                                                     time_t now, const struct tm *local, const RationalPalette *pal) {
   int band2_h = BAND2_H_FULL;
   if (!show_band4) {
     // Smoothly adapt Band 2 height to fit Band 1 + Band 2 + Band 3 above Quick View with zero clipping
@@ -565,6 +575,54 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   int band3_y = div2_y + 1;
   int div3_y  = band3_y + BAND3_H;
   int band4_y = div3_y + 1;
+
+  // Draw bands (cell backgrounds paint cleanly inside cell interiors)
+  draw_band1_header(ctx, local, pal);
+  bool main_tinted = draw_band2_clock(ctx, band2_h, local, pal);
+  bool tz1_tinted = false, tz2_tinted = false;
+  draw_band3_zones_sun(ctx, band3_y, now, pal, &tz1_tinted, &tz2_tinted);
+  if (show_band4) {
+    draw_band4_weather(ctx, band4_y, now, pal);
+  }
+
+  // Draw crisp 1px grid dividers on top
+  graphics_context_set_stroke_color(ctx, pal->divider);
+  graphics_context_set_stroke_width(ctx, 1);
+
+  // Horizontal rules
+  graphics_draw_line(ctx, GPoint(0, BAND1_H), GPoint(SCREEN_W - 1, BAND1_H));
+  graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(SCREEN_W - 1, div2_y));
+  if (show_band4) {
+    graphics_draw_line(ctx, GPoint(0, div3_y), GPoint(SCREEN_W - 1, div3_y));
+  }
+
+  // Vertical column dividers spanning Band 3 (and Band 4 when visible)
+  int v_end_y = show_band4 ? (SCREEN_H - 1) : (div3_y - 1);
+  graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, v_end_y));
+  graphics_draw_line(ctx, GPoint(COL_X2, band3_y), GPoint(COL_X2, v_end_y));
+
+#if defined(PBL_COLOR)
+  // Ensure dividers remain razor-sharp whenever adjacent shaded cells share the same tone as pal->divider
+  GColor seam = pal->is_dark ? GColorBlack : GColorDarkGray;
+  graphics_context_set_stroke_color(ctx, seam);
+  if (tz1_tinted && tz2_tinted) {
+    graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, div3_y - 1));
+  }
+  if (main_tinted) {
+    if (tz1_tinted) graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(COL_X1, div2_y));
+    if (tz2_tinted) graphics_draw_line(ctx, GPoint(COL_X1, div2_y), GPoint(COL_X2, div2_y));
+  }
+#else
+  (void)main_tinted;
+  (void)tz1_tinted;
+  (void)tz2_tinted;
+#endif
+}
+
+static void canvas_update_proc(Layer *layer, GContext *ctx) {
+  GRect bounds = layer_get_bounds(layer);
+  GRect unobstructed = layer_get_unobstructed_bounds(layer);
+  bool show_band4 = (unobstructed.size.h >= SCREEN_H - 6);
 
   time_t now = time(NULL);
   struct tm local_copy;
@@ -581,47 +639,21 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, pal.bg);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  // Draw bands (cell backgrounds paint cleanly inside cell interiors)
-  draw_band1_header(ctx, local, &pal);
-  bool main_tinted = draw_band2_clock(ctx, band2_h, local, &pal);
-  bool tz1_tinted = false, tz2_tinted = false;
-  draw_band3_zones_sun(ctx, band3_y, now, &pal, &tz1_tinted, &tz2_tinted);
-  if (show_band4) {
-    draw_band4_weather(ctx, band4_y, now, &pal);
+  // Check active flick page (always snap to Main when Timeline Quick View is active)
+  RationalPage pages[3];
+  int page_count = get_active_pages(pages);
+  RationalPage active_page = (show_band4 && s_page_idx < page_count) ? pages[s_page_idx] : PAGE_MAIN;
+
+  if (active_page == PAGE_CALENDAR) {
+    pages_draw_calendar(ctx, &s_state, now, local, &pal, s_page_idx, page_count);
+    return;
+  }
+  if (active_page == PAGE_WEATHER) {
+    pages_draw_weather_detail(ctx, &s_state, now, local, &pal, s_page_idx, page_count);
+    return;
   }
 
-  // Draw crisp 1px grid dividers on top
-  graphics_context_set_stroke_color(ctx, pal.divider);
-  graphics_context_set_stroke_width(ctx, 1);
-
-  // Horizontal rules
-  graphics_draw_line(ctx, GPoint(0, BAND1_H), GPoint(SCREEN_W - 1, BAND1_H));
-  graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(SCREEN_W - 1, div2_y));
-  if (show_band4) {
-    graphics_draw_line(ctx, GPoint(0, div3_y), GPoint(SCREEN_W - 1, div3_y));
-  }
-
-  // Vertical column dividers spanning Band 3 (and Band 4 when visible)
-  int v_end_y = show_band4 ? (SCREEN_H - 1) : (div3_y - 1);
-  graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, v_end_y));
-  graphics_draw_line(ctx, GPoint(COL_X2, band3_y), GPoint(COL_X2, v_end_y));
-
-#if defined(PBL_COLOR)
-  // Ensure dividers remain razor-sharp whenever adjacent shaded cells share the same tone as pal.divider
-  GColor seam = is_dark ? GColorBlack : GColorDarkGray;
-  graphics_context_set_stroke_color(ctx, seam);
-  if (tz1_tinted && tz2_tinted) {
-    graphics_draw_line(ctx, GPoint(COL_X1, band3_y), GPoint(COL_X1, div3_y - 1));
-  }
-  if (main_tinted) {
-    if (tz1_tinted) graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(COL_X1, div2_y));
-    if (tz2_tinted) graphics_draw_line(ctx, GPoint(COL_X1, div2_y), GPoint(COL_X2, div2_y));
-  }
-#else
-  (void)main_tinted;
-  (void)tz1_tinted;
-  (void)tz2_tinted;
-#endif
+  draw_main_page(ctx, unobstructed, show_band4, now, local, &pal);
 }
 
 // ---------------------------------------------------------------- services & messaging
@@ -659,14 +691,108 @@ static void bt_handler(bool connected) {
   request_redraw();
 }
 
+static void cancel_page_timer(void) {
+  if (s_page_timer) {
+    app_timer_cancel(s_page_timer);
+    s_page_timer = NULL;
+  }
+}
+
+static void reset_to_main_page(void) {
+  cancel_page_timer();
+  if (s_page_idx != 0) {
+    s_page_idx = 0;
+    request_redraw();
+  }
+}
+
+static void page_timeout_cb(void *context) {
+  (void)context;
+  s_page_timer = NULL;
+  if (s_page_idx != 0) {
+    s_page_idx = 0;
+    request_redraw();
+  }
+}
+
+static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
+  (void)axis;
+  (void)direction;
+
+  if (s_canvas_layer) {
+    GRect unobstructed = layer_get_unobstructed_bounds(s_canvas_layer);
+    if (unobstructed.size.h < SCREEN_H - 6) {
+      return; // Ignore wrist flicks while Timeline Quick View is open
+    }
+  }
+
+  RationalPage pages[3];
+  int count = get_active_pages(pages);
+  if (count <= 1) {
+    return;
+  }
+
+  time_t sec = 0;
+  uint16_t ms = 0;
+  time_ms(&sec, &ms);
+  uint32_t now_ms = (uint32_t)sec * 1000u + (uint32_t)ms;
+  if (s_last_tap_ms != 0 && (now_ms - s_last_tap_ms) < 350u) {
+    return; // Debounce rapid double-triggers
+  }
+  s_last_tap_ms = now_ms;
+
+  s_page_idx = (uint8_t)((s_page_idx + 1) % count);
+  cancel_page_timer();
+  if (s_page_idx != 0) {
+    uint8_t timeout_s = s_state.settings.page_timeout_sec;
+    if (timeout_s < 4 || timeout_s > 30) timeout_s = 8;
+    s_page_timer = app_timer_register((uint32_t)timeout_s * 1000u, page_timeout_cb, NULL);
+  }
+  request_redraw();
+}
+
+static void sync_accel_subscription(void) {
+  RationalPage pages[3];
+  int count = get_active_pages(pages);
+  if (count > 1) {
+    if (!s_accel_subscribed) {
+      accel_tap_service_subscribe(accel_tap_handler);
+      s_accel_subscribed = true;
+    }
+    if (s_page_idx >= count) {
+      reset_to_main_page();
+    }
+  } else {
+    if (s_accel_subscribed) {
+      accel_tap_service_unsubscribe();
+      s_accel_subscribed = false;
+    }
+    reset_to_main_page();
+  }
+}
+
 static void unobstructed_change(AnimationProgress progress, void *context) {
   (void)progress;
   (void)context;
+  if (s_canvas_layer && s_page_idx != 0) {
+    GRect unobstructed = layer_get_unobstructed_bounds(s_canvas_layer);
+    if (unobstructed.size.h < SCREEN_H - 6) {
+      cancel_page_timer();
+      s_page_idx = 0;
+    }
+  }
   request_redraw();
 }
 
 static void unobstructed_did_change(void *context) {
   (void)context;
+  if (s_canvas_layer && s_page_idx != 0) {
+    GRect unobstructed = layer_get_unobstructed_bounds(s_canvas_layer);
+    if (unobstructed.size.h < SCREEN_H - 6) {
+      cancel_page_timer();
+      s_page_idx = 0;
+    }
+  }
   request_redraw();
 }
 
@@ -684,8 +810,15 @@ static int32_t tuple_to_int32(const Tuple *t) {
 
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   (void)context;
-  RationalWeather prev_weather = s_state.weather;
-  RationalSettings prev_settings = s_state.settings;
+  // Keep previous snapshots in static storage rather than the 2KB app stack on flint
+  static RationalWeather prev_weather;
+  static RationalSettings prev_settings;
+  static RationalWeatherDetail prev_detail;
+  static RationalCalendar prev_cal;
+  prev_weather = s_state.weather;
+  prev_settings = s_state.settings;
+  prev_detail = s_state.weather_detail;
+  prev_cal = s_state.calendar;
 
   Tuple *t;
 
@@ -799,18 +932,85 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   if ((t = dict_find(iter, MESSAGE_KEY_Tz2Is24h))) {
     s_state.settings.tz2_is_24h = tuple_to_int32(t) ? 1 : 0;
   }
+  if ((t = dict_find(iter, MESSAGE_KEY_PageCal))) {
+    s_state.settings.page_calendar = tuple_to_int32(t) ? 1 : 0;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PageWeather))) {
+    s_state.settings.page_weather = tuple_to_int32(t) ? 1 : 0;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_PageTimeout))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 4 && v <= 30) {
+      s_state.settings.page_timeout_sec = (uint8_t)v;
+    }
+  }
+
+  // Detailed Weather (Page 2)
+  if ((t = dict_find(iter, MESSAGE_KEY_WxCity))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0' && strcmp(s_state.weather_detail.city, s) != 0) {
+      memset(s_state.weather_detail.city, 0, sizeof(s_state.weather_detail.city));
+      snprintf(s_state.weather_detail.city, sizeof(s_state.weather_detail.city), "%s", s);
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_WxCond))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0' && strcmp(s_state.weather_detail.cond_text, s) != 0) {
+      memset(s_state.weather_detail.cond_text, 0, sizeof(s_state.weather_detail.cond_text));
+      snprintf(s_state.weather_detail.cond_text, sizeof(s_state.weather_detail.cond_text), "%s", s);
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_WxHumid))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 0 && v <= 100) {
+      s_state.weather_detail.humidity = (int8_t)v;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_WxWind))) {
+    const char *s = t->value->cstring;
+    if (s[0] != '\0' && strcmp(s_state.weather_detail.wind_text, s) != 0) {
+      memset(s_state.weather_detail.wind_text, 0, sizeof(s_state.weather_detail.wind_text));
+      snprintf(s_state.weather_detail.wind_text, sizeof(s_state.weather_detail.wind_text), "%s", s);
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_WxHours))) {
+    model_parse_wx_hours(t->value->cstring, &s_state.weather_detail);
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_WxDays))) {
+    model_parse_wx_days(t->value->cstring, &s_state.weather_detail);
+  }
+
+  // Calendar (Page 1)
+  if ((t = dict_find(iter, MESSAGE_KEY_CalStatus))) {
+    int32_t v = tuple_to_int32(t);
+    if (v >= 0 && v <= 2) {
+      s_state.calendar.status = (uint8_t)v;
+    }
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_CalData))) {
+    model_parse_calendar(t->value->cstring, &s_state.calendar);
+  }
 
   // Only write flash and redraw when persisted state actually changed (saves flash wear & power)
-  bool weather_changed = (memcmp(&prev_weather, &s_state.weather, sizeof(RationalWeather)) != 0);
+  bool weather_changed  = (memcmp(&prev_weather, &s_state.weather, sizeof(RationalWeather)) != 0);
   bool settings_changed = (memcmp(&prev_settings, &s_state.settings, sizeof(RationalSettings)) != 0);
+  bool detail_changed   = (memcmp(&prev_detail, &s_state.weather_detail, sizeof(RationalWeatherDetail)) != 0);
+  bool cal_changed      = (memcmp(&prev_cal, &s_state.calendar, sizeof(RationalCalendar)) != 0);
 
   if (weather_changed) {
     model_save_weather(&s_state.weather);
   }
   if (settings_changed) {
     model_save_settings(&s_state.settings);
+    sync_accel_subscription();
   }
-  if (weather_changed || settings_changed) {
+  if (detail_changed) {
+    model_save_weather_detail(&s_state.weather_detail);
+  }
+  if (cal_changed) {
+    model_save_calendar(&s_state.calendar);
+  }
+  if (weather_changed || settings_changed || detail_changed || cal_changed) {
     request_redraw();
   }
 }
@@ -867,9 +1067,13 @@ static void init(void) {
   connection_service_subscribe((ConnectionHandlers) {
     .pebble_app_connection_handler = bt_handler
   });
+  sync_accel_subscription();
 
   app_message_register_inbox_received(inbox_received_callback);
-  app_message_open(512, 128);
+  uint32_t inbox_sz = 1280;
+  uint32_t max_in = app_message_inbox_size_maximum();
+  if (inbox_sz > max_in) inbox_sz = max_in;
+  app_message_open(inbox_sz, 128);
 
   s_ready_timer = app_timer_register(400, send_watch_ready_cb, NULL);
 }
@@ -878,6 +1082,11 @@ static void deinit(void) {
   if (s_ready_timer) {
     app_timer_cancel(s_ready_timer);
     s_ready_timer = NULL;
+  }
+  cancel_page_timer();
+  if (s_accel_subscribed) {
+    accel_tap_service_unsubscribe();
+    s_accel_subscribed = false;
   }
   tick_timer_service_unsubscribe();
   battery_state_service_unsubscribe();

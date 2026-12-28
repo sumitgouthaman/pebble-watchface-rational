@@ -10,11 +10,15 @@ A structured, high-contrast grid watchface built for **Pebble Time 2** (`emery`,
 | :---: | :---: | :---: |
 | ![Pebble Time 2 Dark](screenshots/pebble-time-2-dark.png) | ![Pebble Time 2 Light](screenshots/pebble-time-2-light.png) | ![Pebble Time 2 Quick View](screenshots/pebble-time-2-quickview.png) |
 
+| Wrist-Flick Page 1: Calendar | Wrist-Flick Page 2: Detailed Weather |
+| :---: | :---: |
+| ![Pebble Time 2 Calendar](screenshots/pebble-time-2-calendar-dark.png) | ![Pebble Time 2 Detailed Weather](screenshots/pebble-time-2-weather-dark.png) |
+
 ### Pebble 2 Duo (`flint` — 144×168, 1-bit B&W)
 
-| Dark Mode | Light Mode |
-| :---: | :---: |
-| ![Pebble 2 Duo Dark](screenshots/pebble-2-duo-dark.png) | ![Pebble 2 Duo Light](screenshots/pebble-2-duo-light.png) |
+| Dark Mode | Light Mode | Calendar Page | Detailed Weather Page |
+| :---: | :---: | :---: | :---: |
+| ![Pebble 2 Duo Dark](screenshots/pebble-2-duo-dark.png) | ![Pebble 2 Duo Light](screenshots/pebble-2-duo-light.png) | ![Pebble 2 Duo Calendar](screenshots/pebble-2-duo-calendar-dark.png) | ![Pebble 2 Duo Detailed Weather](screenshots/pebble-2-duo-weather-dark.png) |
 
 ## Layout
 
@@ -28,7 +32,8 @@ A structured, high-contrast grid watchface built for **Pebble Time 2** (`emery`,
 
 ## Features
 
-- **Pebble Plugin System**: Subscribes directly to `phone/phone_state`, `weather/location`, `preferences/units` (°F/°C), and `preferences/weather_location` — no external API keys or Internet permissions required.
+- **Pebble Plugin System**: Subscribes directly to `phone/phone_state`, `weather/location`, `preferences/units` (°F/°C and wind speed), `preferences/weather_location`, and optionally `calendar/event` — no external API keys or Internet permissions required.
+- **Optional Wrist-Flick Pages (Off by Default)**: Enable **Calendar** (`TODAY` & `LATER` upcoming events) and/or **Detailed Weather** (city, condition, humidity, wind, sunrise & sunset, hourly forecast, and 3-day outlook) in Settings with configurable auto-return timeout (`6–20s`). Both pages share a mini boxy clock header and bottom page-indicator dots, and zero accelerometer or Calendar overhead is used when disabled.
 - **Auto Day/Night & Reverse Themes**: Defaults to **Auto Reverse** (Dark during daytime, Light at night), switching automatically at local sunrise/sunset. Configurable in settings to Auto (Light day / Dark night), Always Dark, or Always Light.
 - **Bundled Live Settings (`config.html`)**: Instant live updates for Theme Mode, saved Weather Location selector, customizable Row 3 timezone labels/zones/formats, optional Bluetooth disconnect vibration, and optional Pebble Time 2 color shading (all off by default: Row 3 / Main Clock AM–PM or Night 6p–6a cell shading, and theme-matched WHO UV cell background tinting).
 - **Quick View & Offline Persistence**: Smoothly hides the weather row and resizes the clock band when Timeline Quick View opens; persists settings and last weather/solar data to watch flash storage.
