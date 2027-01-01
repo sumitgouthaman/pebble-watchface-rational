@@ -12,6 +12,7 @@ static RationalState s_state;
 static AppTimer *s_ready_timer;
 static AppTimer *s_page_timer;
 static uint8_t s_page_idx;
+static bool s_in_sleep_mode;
 static bool s_accel_subscribed;
 static uint32_t s_last_switch_ms;
 static uint32_t s_pending_tap_ms;
@@ -32,6 +33,8 @@ static const char *const MONTHS[12] = {
   #define BAND4_H       59
   #define COL_X1        72
   #define COL_X2        136
+  #define SLEEP_COL_X1  70
+  #define SLEEP_COL_X2  129
   #define IS_LARGE      true
 #else
   #define SCREEN_W      144
@@ -43,6 +46,8 @@ static const char *const MONTHS[12] = {
   #define BAND4_H       50
   #define COL_X1        52
   #define COL_X2        98
+  #define SLEEP_COL_X1  50
+  #define SLEEP_COL_X2  93
   #define IS_LARGE      false
 #endif
 
@@ -202,7 +207,8 @@ static __attribute__((noinline)) void draw_band1_header(GContext *ctx, const str
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
-static __attribute__((noinline)) bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local, const RationalPalette *pal) {
+static __attribute__((noinline)) bool draw_band2_clock(GContext *ctx, int band2_h, const struct tm *local,
+                                                       const RationalPalette *pal, bool sleep_mode) {
   char time_buf[8];
   const char *ampm = "AM";
   bool tinted = false;
@@ -231,35 +237,63 @@ static __attribute__((noinline)) bool draw_band2_clock(GContext *ctx, int band2_
   bool is_four_digit = (strlen(time_buf) >= 5);
 
 #if defined(PBL_PLATFORM_EMERY)
-  int v_pad = 5;
-  int digit_h = band2_h - v_pad * 2;
-  if (digit_h < 48) digit_h = 48;
-
-  BoxyFontMetrics m = {
-    .digit_h = digit_h,
-    .digit_w = is_four_digit ? 36 : 40,
-    .stroke  = (digit_h >= 84) ? 10 : 9,
-    .gap     = is_four_digit ? 7 : 9,
-    .colon_w = 8,
-    .one_pad = is_four_digit ? 2 : 4
-  };
+  BoxyFontMetrics m;
+  if (sleep_mode) {
+    int v_pad = (band2_h >= 120) ? 6 : 5;
+    int digit_h = band2_h - v_pad * 2;
+    if (digit_h < 48) digit_h = 48;
+    m = (BoxyFontMetrics) {
+      .digit_h = digit_h,
+      .digit_w = is_four_digit ? 44 : 50,
+      .stroke  = (digit_h >= 120) ? 12 : ((digit_h >= 84) ? 10 : 8),
+      .gap     = is_four_digit ? 8 : 10,
+      .colon_w = (digit_h >= 120) ? 10 : 8,
+      .one_pad = is_four_digit ? 3 : 5
+    };
+  } else {
+    int v_pad = 5;
+    int digit_h = band2_h - v_pad * 2;
+    if (digit_h < 48) digit_h = 48;
+    m = (BoxyFontMetrics) {
+      .digit_h = digit_h,
+      .digit_w = is_four_digit ? 36 : 40,
+      .stroke  = (digit_h >= 84) ? 10 : 9,
+      .gap     = is_four_digit ? 7 : 9,
+      .colon_w = 8,
+      .one_pad = is_four_digit ? 2 : 4
+    };
+  }
   int ampm_x = 171;
   int ampm_w = 26;
   int ampm_y = BAND2_Y + band2_h - 23;
   GFont f_ampm = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
 #else
-  int v_pad = 4;
-  int digit_h = band2_h - v_pad * 2;
-  if (digit_h < 32) digit_h = 32;
-
-  BoxyFontMetrics m = {
-    .digit_h = digit_h,
-    .digit_w = is_four_digit ? 23 : 26,
-    .stroke  = 6,
-    .gap     = is_four_digit ? 5 : 6,
-    .colon_w = 5,
-    .one_pad = is_four_digit ? 2 : 3
-  };
+  BoxyFontMetrics m;
+  if (sleep_mode) {
+    int v_pad = (band2_h >= 80) ? 5 : 4;
+    int digit_h = band2_h - v_pad * 2;
+    if (digit_h < 32) digit_h = 32;
+    m = (BoxyFontMetrics) {
+      .digit_h = digit_h,
+      .digit_w = is_four_digit ? 31 : 35,
+      .stroke  = (digit_h >= 80) ? 8 : 6,
+      .gap     = is_four_digit ? 6 : 8,
+      .colon_w = (digit_h >= 80) ? 7 : 5,
+      .one_pad = is_four_digit ? 2 : 4
+    };
+  } else {
+    int v_pad = 4;
+    int digit_h = band2_h - v_pad * 2;
+    if (digit_h < 32) digit_h = 32;
+    m = (BoxyFontMetrics) {
+      .digit_h = digit_h,
+      .digit_w = is_four_digit ? 23 : 26,
+      .stroke  = 6,
+      .gap     = is_four_digit ? 5 : 6,
+      .colon_w = 5,
+      .one_pad = is_four_digit ? 2 : 3
+    };
+  }
   int ampm_x = 122;
   int ampm_w = 20;
   int ampm_y = BAND2_Y + band2_h - 17;
@@ -268,16 +302,23 @@ static __attribute__((noinline)) bool draw_band2_clock(GContext *ctx, int band2_
 
   int total_w = clock_font_measure_width(time_buf, &m);
   int centered_x = (SCREEN_W - total_w) / 2;
-  int max_right = ampm_x - 3;
-  int time_x = (centered_x + total_w <= max_right) ? centered_x : ((max_right - total_w) / 2);
+  int time_x;
+  if (sleep_mode) {
+    time_x = centered_x;
+  } else {
+    int max_right = ampm_x - 3;
+    time_x = (centered_x + total_w <= max_right) ? centered_x : ((max_right - total_w) / 2);
+  }
   if (time_x < 3) time_x = 3;
   int time_y = BAND2_Y + (band2_h - m.digit_h) / 2;
 
   clock_font_draw_time(ctx, time_buf, time_x, time_y, &m, fg);
 
-  graphics_context_set_text_color(ctx, muted);
-  graphics_draw_text(ctx, ampm, f_ampm, GRect(ampm_x, ampm_y, ampm_w, 20),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+  if (!sleep_mode) {
+    graphics_context_set_text_color(ctx, muted);
+    graphics_draw_text(ctx, ampm, f_ampm, GRect(ampm_x, ampm_y, ampm_w, 20),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+  }
   return tinted;
 }
 
@@ -554,12 +595,154 @@ static __attribute__((noinline)) void draw_band4_weather(GContext *ctx, int band
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
 
-static int get_active_pages(RationalPage out[3]) {
+static __attribute__((noinline)) void draw_band_sleep_footer(GContext *ctx, int band3_y, time_t now,
+                                                             const RationalPalette *pal) {
+  int col1_x = 0,                col1_w = SLEEP_COL_X1;
+  int col2_x = SLEEP_COL_X1 + 1, col2_w = SLEEP_COL_X2 - SLEEP_COL_X1 - 1;
+  int col3_x = SLEEP_COL_X2 + 1, col3_w = SCREEN_W - SLEEP_COL_X2 - 1;
+
+#if defined(PBL_PLATFORM_EMERY)
+  GFont f_lbl   = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  GFont f_val   = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  GFont f_sleep = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int lbl_y   = band3_y - 1;
+  int val_y   = band3_y + 13;
+  int sleep_y = band3_y + 17;
+  int moon_cy = band3_y + 9;
+  int moon_r  = 5;
+  int bell_gap = 2;
+#else
+  GFont f_lbl   = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  GFont f_val   = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  GFont f_sleep = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+  int lbl_y   = band3_y - 1;
+  int val_y   = band3_y + 14;
+  int sleep_y = band3_y + 14;
+  int moon_cy = band3_y + 8;
+  int moon_r  = 4;
+  int bell_gap = 1;
+#endif
+
+  // ---- Col 1: Next Watch Alarm ----
+  time_t next_alarm = 0;
+  bool has_alarm = false;
+#if defined(_PBL_API_EXISTS_alarm_service_peek_next)
+  has_alarm = alarm_service_peek_next(&next_alarm);
+#endif
+
+  const char *alarm_lbl = "ALARM";
+  char alarm_buf[10];
+  if (has_alarm) {
+    struct tm alarm_copy;
+    struct tm *alarm_ptr = localtime(&next_alarm);
+    const struct tm *alarm_tm = NULL;
+    if (alarm_ptr) {
+      alarm_copy = *alarm_ptr;
+      alarm_tm = &alarm_copy;
+    }
+    format_short_time(alarm_tm, false, alarm_buf, sizeof(alarm_buf));
+    if (alarm_tm && next_alarm > now && (next_alarm - now) >= SECONDS_PER_DAY &&
+        alarm_tm->tm_wday >= 0 && alarm_tm->tm_wday < 7) {
+      alarm_lbl = WDAYS[alarm_tm->tm_wday];
+    }
+  } else {
+    snprintf(alarm_buf, sizeof(alarm_buf), "OFF");
+  }
+
+  GColor alarm_accent = has_alarm ? pal->precip_rain : pal->muted;
+  GColor alarm_val_col = has_alarm ? pal->fg : pal->muted;
+
+  GSize al_sz = graphics_text_layout_get_content_size(
+      alarm_lbl, f_lbl, GRect(0, 0, col1_w, 16),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int bell_w = 9;
+  int al_total = bell_w + bell_gap + al_sz.w;
+  int ax = col1_x + (col1_w - al_total) / 2;
+  if (ax < col1_x + 1) ax = col1_x + 1;
+
+  icons_draw_alarm(ctx, ax, lbl_y + 4, alarm_accent);
+  graphics_context_set_text_color(ctx, alarm_accent);
+  graphics_draw_text(ctx, alarm_lbl, f_lbl, GRect(ax + bell_w + bell_gap, lbl_y, al_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  graphics_context_set_text_color(ctx, alarm_val_col);
+  graphics_draw_text(ctx, alarm_buf, f_val, GRect(col1_x, val_y, col1_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // ---- Col 2: Crescent Moon + SLEEP ----
+  GColor moon_col = PBL_IF_COLOR_ELSE(pal->is_dark ? GColorPastelYellow : GColorOxfordBlue, pal->fg);
+  icons_draw_moon(ctx, col2_x + col2_w / 2, moon_cy, moon_r, moon_col, pal->bg);
+
+  graphics_context_set_text_color(ctx, pal->muted);
+  graphics_draw_text(ctx, "SLEEP", f_sleep, GRect(col2_x, sleep_y, col2_w, 18),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+
+  // ---- Col 3: Next Upcoming Sunrise ----
+  char rise_buf[10];
+  time_t rise_time = 0;
+  if (model_next_sunrise(&s_state, now, &rise_time)) {
+    struct tm *rise_tm = localtime(&rise_time);
+    format_short_time(rise_tm, false, rise_buf, sizeof(rise_buf));
+  } else {
+    snprintf(rise_buf, sizeof(rise_buf), "--:--");
+  }
+
+  const char *rise_lbl = "RISE";
+  GSize rl_sz = graphics_text_layout_get_content_size(
+      rise_lbl, f_lbl, GRect(0, 0, col3_w, 16),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int sun_icon_w = 11;
+  int sun_gap = 2;
+  int rl_total = sun_icon_w + sun_gap + rl_sz.w;
+  int rx = col3_x + (col3_w - rl_total) / 2;
+
+  icons_draw_sun_event(ctx, rx, lbl_y + 4, false, pal->sun_accent, pal->bg);
+  graphics_context_set_text_color(ctx, pal->sun_accent);
+  graphics_draw_text(ctx, rise_lbl, f_lbl, GRect(rx + sun_icon_w + sun_gap, lbl_y, rl_sz.w + 2, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  graphics_context_set_text_color(ctx, pal->fg);
+  graphics_draw_text(ctx, rise_buf, f_val, GRect(col3_x, val_y, col3_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
+
+static int get_active_pages(RationalPage out[4], bool is_sleep) {
   int n = 0;
-  out[n++] = PAGE_MAIN;
+  if (is_sleep) {
+    out[n++] = PAGE_SLEEP_MAIN;
+    out[n++] = PAGE_MAIN;
+  } else {
+    out[n++] = PAGE_MAIN;
+  }
   if (s_state.settings.page_calendar) out[n++] = PAGE_CALENDAR;
   if (s_state.settings.page_weather)  out[n++] = PAGE_WEATHER;
   return n;
+}
+
+static __attribute__((noinline)) void draw_sleep_page(GContext *ctx, GRect unobstructed, bool show_full_height,
+                                                      time_t now, const struct tm *local, const RationalPalette *pal) {
+  int avail_h = show_full_height ? SCREEN_H : unobstructed.size.h;
+  int band2_h = avail_h - BAND1_H - BAND3_H - 2;
+  int min_band2 = IS_LARGE ? 48 : 36;
+  if (band2_h < min_band2) band2_h = min_band2;
+
+  int div2_y  = BAND2_Y + band2_h;
+  int band3_y = div2_y + 1;
+
+  draw_band1_header(ctx, local, pal);
+  draw_band2_clock(ctx, band2_h, local, pal, true);
+  draw_band_sleep_footer(ctx, band3_y, now, pal);
+
+  // Draw crisp 1px grid dividers
+  graphics_context_set_stroke_color(ctx, pal->divider);
+  graphics_context_set_stroke_width(ctx, 1);
+  graphics_draw_line(ctx, GPoint(0, BAND1_H), GPoint(SCREEN_W - 1, BAND1_H));
+  graphics_draw_line(ctx, GPoint(0, div2_y), GPoint(SCREEN_W - 1, div2_y));
+
+  int v_end_y = band3_y + BAND3_H - 1;
+  if (v_end_y >= SCREEN_H) v_end_y = SCREEN_H - 1;
+  graphics_draw_line(ctx, GPoint(SLEEP_COL_X1, band3_y), GPoint(SLEEP_COL_X1, v_end_y));
+  graphics_draw_line(ctx, GPoint(SLEEP_COL_X2, band3_y), GPoint(SLEEP_COL_X2, v_end_y));
 }
 
 static __attribute__((noinline)) void draw_main_page(GContext *ctx, GRect unobstructed, bool show_band4,
@@ -579,7 +762,7 @@ static __attribute__((noinline)) void draw_main_page(GContext *ctx, GRect unobst
 
   // Draw bands (cell backgrounds paint cleanly inside cell interiors)
   draw_band1_header(ctx, local, pal);
-  bool main_tinted = draw_band2_clock(ctx, band2_h, local, pal);
+  bool main_tinted = draw_band2_clock(ctx, band2_h, local, pal, false);
   bool tz1_tinted = false, tz2_tinted = false;
   draw_band3_zones_sun(ctx, band3_y, now, pal, &tz1_tinted, &tz2_tinted);
   if (show_band4) {
@@ -633,6 +816,7 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
     local_copy = *local_ptr;
     local = &local_copy;
   }
+  bool is_sleep = model_is_sleep_mode(&s_state, local);
   bool is_dark = model_is_dark_theme(&s_state, now);
   RationalPalette pal = theme_get_palette(is_dark);
 
@@ -640,10 +824,10 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, pal.bg);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  // Check active flick page (always snap to Main when Timeline Quick View is active)
-  RationalPage pages[3];
-  int page_count = get_active_pages(pages);
-  RationalPage active_page = (show_band4 && s_page_idx < page_count) ? pages[s_page_idx] : PAGE_MAIN;
+  // Check active flick page (always snap to primary page when Timeline Quick View is active)
+  RationalPage pages[4];
+  int page_count = get_active_pages(pages, is_sleep);
+  RationalPage active_page = (show_band4 && s_page_idx < page_count) ? pages[s_page_idx] : pages[0];
 
   if (active_page == PAGE_CALENDAR) {
     pages_draw_calendar(ctx, &s_state, now, local, &pal, s_page_idx, page_count);
@@ -651,6 +835,10 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   }
   if (active_page == PAGE_WEATHER) {
     pages_draw_weather_detail(ctx, &s_state, now, local, &pal, s_page_idx, page_count);
+    return;
+  }
+  if (active_page == PAGE_SLEEP_MAIN) {
+    draw_sleep_page(ctx, unobstructed, show_band4, now, local, &pal);
     return;
   }
 
@@ -665,9 +853,32 @@ static void request_redraw(void) {
   }
 }
 
+static void sync_accel_subscription(void);
+static void reset_to_main_page(void);
+
+static bool compute_is_sleep_now(void) {
+  time_t now = time(NULL);
+  struct tm *local = localtime(&now);
+  return model_is_sleep_mode(&s_state, local);
+}
+
+static void sync_sleep_state(void) {
+  bool now_sleep = compute_is_sleep_now();
+  if (now_sleep != s_in_sleep_mode) {
+    s_in_sleep_mode = now_sleep;
+    reset_to_main_page();
+    sync_accel_subscription();
+  }
+}
+
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
-  (void)tick_time;
   (void)units_changed;
+  bool now_sleep = model_is_sleep_mode(&s_state, tick_time);
+  if (now_sleep != s_in_sleep_mode) {
+    s_in_sleep_mode = now_sleep;
+    reset_to_main_page();
+    sync_accel_subscription();
+  }
   request_redraw();
 }
 
@@ -729,8 +940,9 @@ static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
     }
   }
 
-  RationalPage pages[3];
-  int count = get_active_pages(pages);
+  s_in_sleep_mode = compute_is_sleep_now();
+  RationalPage pages[4];
+  int count = get_active_pages(pages, s_in_sleep_mode);
   if (count <= 1) {
     return;
   }
@@ -772,8 +984,9 @@ static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
 }
 
 static void sync_accel_subscription(void) {
-  RationalPage pages[3];
-  int count = get_active_pages(pages);
+  s_in_sleep_mode = compute_is_sleep_now();
+  RationalPage pages[4];
+  int count = get_active_pages(pages, s_in_sleep_mode);
   if (count > 1) {
     if (!s_accel_subscribed) {
       accel_tap_service_subscribe(accel_tap_handler);
@@ -967,6 +1180,13 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   if ((t = dict_find(iter, MESSAGE_KEY_PageFlick))) {
     s_state.settings.page_flick = (tuple_to_int32(t) == FLICK_SINGLE) ? FLICK_SINGLE : FLICK_DOUBLE;
   }
+  if ((t = dict_find(iter, MESSAGE_KEY_SleepEnabled))) {
+    s_state.settings.sleep_enabled = tuple_to_int32(t) ? 1 : 0;
+  }
+  if ((t = dict_find(iter, MESSAGE_KEY_SleepSched))) {
+    const char *s = t->value->cstring;
+    model_parse_sleep_sched(s, &s_state.settings);
+  }
 
   // Detailed Weather (Page 2)
   if ((t = dict_find(iter, MESSAGE_KEY_WxCity))) {
@@ -1025,6 +1245,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
   }
   if (settings_changed) {
     model_save_settings(&s_state.settings);
+    sync_sleep_state();
     sync_accel_subscription();
   }
   if (detail_changed) {
@@ -1090,6 +1311,7 @@ static void init(void) {
   connection_service_subscribe((ConnectionHandlers) {
     .pebble_app_connection_handler = bt_handler
   });
+  s_in_sleep_mode = compute_is_sleep_now();
   sync_accel_subscription();
 
   app_message_register_inbox_received(inbox_received_callback);

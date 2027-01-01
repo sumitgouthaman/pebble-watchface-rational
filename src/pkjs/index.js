@@ -10,6 +10,17 @@
 var SETTINGS_KEY = 'rational_settings_v1';
 var TEMP_UNKNOWN = -999;
 
+var DEFAULT_SLEEP_START = '22:30';
+var DEFAULT_SLEEP_END = '07:00';
+
+function makeDefaultSleepDays(startStr, endStr) {
+  var arr = [];
+  for (var i = 0; i < 7; i++) {
+    arr.push({ enabled: 1, start: startStr, end: endStr });
+  }
+  return arr;
+}
+
 var DEFAULT_SETTINGS = {
   themeMode: 0, // 0 = Auto Reverse (Dark day / Light night), 1 = Auto, 2 = Always Dark, 3 = Always Light
   shadeSub: 0,
@@ -20,6 +31,11 @@ var DEFAULT_SETTINGS = {
   pageWeather: 0,
   pageFlick: 0, // 0 = Double Flick (default), 1 = Single Flick
   pageTimeout: 8,
+  sleepEnabled: 0,
+  sleepByDay: 0,
+  sleepStart: DEFAULT_SLEEP_START,
+  sleepEnd: DEFAULT_SLEEP_END,
+  sleepDays: makeDefaultSleepDays(DEFAULT_SLEEP_START, DEFAULT_SLEEP_END),
   btVibe: 0,
   locationId: '',
   tz1: { label: 'UTC', zone: 'UTC', offsetMin: 0, is24h: 1 },
@@ -106,6 +122,61 @@ function log(msg) {
 
 // ---------------------------------------------------------------- settings
 
+function pad2(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+function sanitizeTimeStr(val, fallback) {
+  if (typeof val !== 'string') return fallback;
+  var m = val.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallback;
+  var hr = parseInt(m[1], 10);
+  var mn = parseInt(m[2], 10);
+  if (isNaN(hr) || isNaN(mn) || hr < 0 || hr > 23 || mn < 0 || mn > 59) return fallback;
+  return pad2(hr) + ':' + pad2(mn);
+}
+
+function timeStrToMin(val, fallbackMin) {
+  if (typeof val !== 'string') return fallbackMin;
+  var m = val.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallbackMin;
+  var hr = parseInt(m[1], 10);
+  var mn = parseInt(m[2], 10);
+  if (isNaN(hr) || isNaN(mn) || hr < 0 || hr > 23 || mn < 0 || mn > 59) return fallbackMin;
+  return hr * 60 + mn;
+}
+
+function sanitizeSleepDays(days, fallbackStart, fallbackEnd) {
+  var out = [];
+  for (var i = 0; i < 7; i++) {
+    var d = (days && days[i] && typeof days[i] === 'object') ? days[i] : null;
+    out.push({
+      enabled: d ? (d.enabled ? 1 : 0) : 1,
+      start: d ? sanitizeTimeStr(d.start, fallbackStart) : fallbackStart,
+      end: d ? sanitizeTimeStr(d.end, fallbackEnd) : fallbackEnd
+    });
+  }
+  return out;
+}
+
+function serializeSleepSched(s) {
+  var defStartMin = timeStrToMin(s.sleepStart, 22 * 60 + 30);
+  var defEndMin = timeStrToMin(s.sleepEnd, 7 * 60);
+  var mask = 0;
+  var parts = [];
+  for (var i = 0; i < 7; i++) {
+    if (s.sleepByDay && s.sleepDays && s.sleepDays[i]) {
+      var d = s.sleepDays[i];
+      if (d.enabled) mask |= (1 << i);
+      parts.push(timeStrToMin(d.start, defStartMin) + ',' + timeStrToMin(d.end, defEndMin));
+    } else {
+      mask |= (1 << i);
+      parts.push(defStartMin + ',' + defEndMin);
+    }
+  }
+  return mask + '|' + parts.join(';');
+}
+
 function cloneDefaults() {
   return {
     themeMode: DEFAULT_SETTINGS.themeMode,
@@ -117,6 +188,11 @@ function cloneDefaults() {
     pageWeather: DEFAULT_SETTINGS.pageWeather,
     pageFlick: DEFAULT_SETTINGS.pageFlick,
     pageTimeout: DEFAULT_SETTINGS.pageTimeout,
+    sleepEnabled: DEFAULT_SETTINGS.sleepEnabled,
+    sleepByDay: DEFAULT_SETTINGS.sleepByDay,
+    sleepStart: DEFAULT_SETTINGS.sleepStart,
+    sleepEnd: DEFAULT_SETTINGS.sleepEnd,
+    sleepDays: makeDefaultSleepDays(DEFAULT_SLEEP_START, DEFAULT_SLEEP_END),
     btVibe: DEFAULT_SETTINGS.btVibe,
     locationId: DEFAULT_SETTINGS.locationId,
     tz1: {
@@ -181,6 +257,8 @@ function loadSettings() {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsed));
       } catch (e2) {}
     }
+    var sleepStart = sanitizeTimeStr(parsed.sleepStart, def.sleepStart);
+    var sleepEnd = sanitizeTimeStr(parsed.sleepEnd, def.sleepEnd);
     return {
       themeMode: mode,
       shadeSub: parsed.shadeSub ? 1 : 0,
@@ -191,6 +269,11 @@ function loadSettings() {
       pageWeather: parsed.pageWeather ? 1 : 0,
       pageFlick: parseInt(parsed.pageFlick, 10) === 1 ? 1 : 0,
       pageTimeout: sanitizeTimeout(parsed.pageTimeout),
+      sleepEnabled: parsed.sleepEnabled ? 1 : 0,
+      sleepByDay: parsed.sleepByDay ? 1 : 0,
+      sleepStart: sleepStart,
+      sleepEnd: sleepEnd,
+      sleepDays: sanitizeSleepDays(parsed.sleepDays, sleepStart, sleepEnd),
       btVibe: parsed.btVibe ? 1 : 0,
       locationId: typeof parsed.locationId === 'string' ? parsed.locationId : '',
       tz1: tz1,
@@ -205,6 +288,8 @@ function saveSettings(next) {
   var def = cloneDefaults();
   var mode = parseInt(next && next.themeMode, 10);
   if (isNaN(mode) || mode < 0 || mode > 3) mode = def.themeMode;
+  var sleepStart = sanitizeTimeStr(next && next.sleepStart, def.sleepStart);
+  var sleepEnd = sanitizeTimeStr(next && next.sleepEnd, def.sleepEnd);
   settings = {
     themeMode: mode,
     shadeSub: next && next.shadeSub ? 1 : 0,
@@ -215,6 +300,11 @@ function saveSettings(next) {
     pageWeather: next && next.pageWeather ? 1 : 0,
     pageFlick: parseInt(next && next.pageFlick, 10) === 1 ? 1 : 0,
     pageTimeout: sanitizeTimeout(next && next.pageTimeout),
+    sleepEnabled: next && next.sleepEnabled ? 1 : 0,
+    sleepByDay: next && next.sleepByDay ? 1 : 0,
+    sleepStart: sleepStart,
+    sleepEnd: sleepEnd,
+    sleepDays: sanitizeSleepDays(next && next.sleepDays, sleepStart, sleepEnd),
     btVibe: next && next.btVibe ? 1 : 0,
     locationId: next && typeof next.locationId === 'string' ? next.locationId : '',
     tz1: sanitizeTz(next && next.tz1, def.tz1),
@@ -772,6 +862,8 @@ function buildFullPayload() {
     PageWeather: settings.pageWeather,
     PageFlick: settings.pageFlick,
     PageTimeout: settings.pageTimeout,
+    SleepEnabled: settings.sleepEnabled,
+    SleepSched: serializeSleepSched(settings),
     BtVibe: settings.btVibe,
     Tz1Label: settings.tz1.label,
     Tz1Offset: resolveZoneOffsetMin(settings.tz1),

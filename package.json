@@ -1,7 +1,7 @@
 {
   "name": "rational",
   "author": "Sumit",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "keywords": [
     "pebble-app"
   ],
@@ -75,7 +75,9 @@
       "WxHumid",
       "WxWind",
       "WxHours",
-      "WxDays"
+      "WxDays",
+      "SleepEnabled",
+      "SleepSched"
     ],
     "resources": {
       "media": []

@@ -94,6 +94,29 @@ void icons_draw_sun_event(GContext *ctx, int x, int y, bool is_sunset, GColor co
   graphics_draw_line(ctx, GPoint(x, y + 8), GPoint(x + 10, y + 8));
 }
 
+void icons_draw_alarm(GContext *ctx, int x, int y, GColor color) {
+  // Crisp 9x10 alarm bell silhouette
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_context_set_fill_color(ctx, color);
+  graphics_context_set_stroke_width(ctx, 1);
+
+  graphics_draw_pixel(ctx, GPoint(x + 4, y));
+  graphics_draw_line(ctx, GPoint(x + 3, y + 1), GPoint(x + 5, y + 1));
+  graphics_fill_rect(ctx, GRect(x + 2, y + 2, 5, 3), 0, GCornerNone);
+  graphics_draw_line(ctx, GPoint(x + 1, y + 5), GPoint(x + 7, y + 5));
+  graphics_draw_line(ctx, GPoint(x, y + 6), GPoint(x + 8, y + 6));
+  // Clapper below 1px air gap
+  graphics_draw_line(ctx, GPoint(x + 3, y + 8), GPoint(x + 5, y + 8));
+  graphics_draw_pixel(ctx, GPoint(x + 4, y + 9));
+}
+
+void icons_draw_moon(GContext *ctx, int cx, int cy, int r, GColor color, GColor bg) {
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_circle(ctx, GPoint(cx, cy), r);
+  graphics_context_set_fill_color(ctx, bg);
+  graphics_fill_circle(ctx, GPoint(cx + r / 2 + 1, cy - r / 3), r - 1);
+}
+
 static void draw_cloud_shape(GContext *ctx, int cx, int cy, int size, GColor color) {
   graphics_context_set_fill_color(ctx, color);
   int r1 = size / 4;

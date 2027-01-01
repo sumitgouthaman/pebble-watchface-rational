@@ -6,7 +6,7 @@
 #define PERSIST_KEY_WEATHER_DETAIL 3
 #define PERSIST_KEY_CALENDAR       4
 
-#define SETTINGS_VERSION       4
+#define SETTINGS_VERSION       5
 #define WEATHER_VERSION        1
 #define WEATHER_DETAIL_VERSION 1
 #define CALENDAR_VERSION       1
@@ -70,6 +70,10 @@ typedef struct {
   uint8_t page_weather;
   uint8_t page_timeout_sec;
   uint8_t page_flick;
+  uint8_t sleep_enabled;
+  uint8_t sleep_day_mask;      // bit 0 = Sun .. bit 6 = Sat
+  uint16_t sleep_start_min[7]; // minutes since midnight (0..1439)
+  uint16_t sleep_end_min[7];   // minutes since midnight (0..1439)
 } RationalSettings;
 
 typedef struct {
@@ -143,9 +147,12 @@ void model_save_calendar(const RationalCalendar *cal);
 void model_parse_calendar(const char *raw, RationalCalendar *out);
 void model_parse_wx_hours(const char *raw, RationalWeatherDetail *out);
 void model_parse_wx_days(const char *raw, RationalWeatherDetail *out);
+bool model_parse_sleep_sched(const char *raw, RationalSettings *settings);
 
 bool model_is_daytime(const RationalState *state, time_t now);
 bool model_is_dark_theme(const RationalState *state, time_t now);
 bool model_next_sun_event(const RationalState *state, time_t now, bool *out_is_sunset, time_t *out_time);
+bool model_next_sunrise(const RationalState *state, time_t now, time_t *out_time);
 bool model_get_sun_times(const RationalState *state, time_t now, time_t *out_rise, time_t *out_set);
 bool model_is_hour_shaded(int hour, uint8_t shade_window);
+bool model_is_sleep_mode(const RationalState *state, const struct tm *local);

@@ -74,7 +74,7 @@
       color: var(--muted);
       margin: 5px 0 0;
     }
-    select, input[type="text"], input[type="number"] {
+    select, input[type="text"], input[type="number"], input[type="time"] {
       width: 100%;
       padding: 10px 11px;
       font: inherit;
@@ -88,6 +88,50 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+    .sleep-days-header,
+    .sleep-day-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+    .sleep-days-header {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .sleep-day-row {
+      margin-bottom: 8px;
+    }
+    .sleep-day-row:last-child {
+      margin-bottom: 0;
+    }
+    .sleep-day-check {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin: 0;
+    }
+    .sleep-day-check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      margin: 0;
+      flex: 0 0 auto;
+    }
+    .sleep-day-row input[type="time"] {
+      padding: 7px 6px;
+      font-size: 14px;
+    }
+    .sleep-day-row.day-off input[type="time"] {
+      opacity: 0.45;
     }
     .toggle-row {
       display: flex;
@@ -202,6 +246,47 @@
   </section>
 
   <section class="card">
+    <h2>Sleep Mode</h2>
+    <div class="field">
+      <label class="toggle-row">
+        <span>Enable Sleep Mode</span>
+        <input type="checkbox" id="sleepEnabled">
+      </label>
+      <p class="hint">Shows a larger clock with only your next watch alarm and sunrise during bedtime. Wrist-flick peeks at the full watchface.</p>
+    </div>
+
+    <div id="sleepOptions" class="hidden">
+      <div class="field grid2" id="sleepSingleRow">
+        <div>
+          <label for="sleepStart">Start</label>
+          <input type="time" id="sleepStart" value="22:30">
+        </div>
+        <div>
+          <label for="sleepEnd">End</label>
+          <input type="time" id="sleepEnd" value="07:00">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="toggle-row">
+          <span>Configure by weekday</span>
+          <input type="checkbox" id="sleepByDay">
+        </label>
+      </div>
+
+      <div class="field hidden" id="sleepDaysBlock">
+        <div class="sleep-days-header">
+          <span>Night</span>
+          <span>Start</span>
+          <span>End</span>
+        </div>
+        <div id="sleepDaysList"></div>
+        <p class="hint">Each day sets that night's bedtime through the next morning (e.g. Fri 11:30 PM → Sat 9:00 AM).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Wrist-Flick Pages</h2>
     <div class="field">
       <label class="toggle-row">
@@ -233,7 +318,7 @@
         <option value="12">After 12 seconds</option>
         <option value="20">After 20 seconds</option>
       </select>
-      <p class="hint">Wrist-flick sensor is only active when at least one extra page is enabled.</p>
+      <p class="hint">Wrist-flick sensor is only active when an extra page is enabled or while Sleep Mode is active.</p>
     </div>
   </section>
 
@@ -329,10 +414,75 @@
       { id: 'CUSTOM', label: 'Custom UTC offset…', defaultLabel: '', fallbackOffset: 0 }
     ];
 
+    var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
     var ready = false;
     var saveTimer = null;
 
     function el(id) { return document.getElementById(id); }
+
+    function buildSleepDayRows() {
+      var list = el('sleepDaysList');
+      list.innerHTML = '';
+      for (var i = 0; i < 7; i++) {
+        var row = document.createElement('div');
+        row.className = 'sleep-day-row';
+        row.id = 'sleepDayRow' + i;
+
+        var lbl = document.createElement('label');
+        lbl.className = 'sleep-day-check';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'sleepDayEn' + i;
+        cb.checked = true;
+        var span = document.createElement('span');
+        span.textContent = DAY_NAMES[i];
+        lbl.appendChild(cb);
+        lbl.appendChild(span);
+
+        var st = document.createElement('input');
+        st.type = 'time';
+        st.id = 'sleepDayStart' + i;
+        st.value = '22:30';
+
+        var en = document.createElement('input');
+        en.type = 'time';
+        en.id = 'sleepDayEnd' + i;
+        en.value = '07:00';
+
+        row.appendChild(lbl);
+        row.appendChild(st);
+        row.appendChild(en);
+        list.appendChild(row);
+
+        (function (idx) {
+          cb.addEventListener('change', function () {
+            syncSleepDayRowState(idx);
+            schedulePush();
+          });
+          st.addEventListener('change', schedulePush);
+          en.addEventListener('change', schedulePush);
+        })(i);
+      }
+    }
+
+    function syncSleepDayRowState(idx) {
+      var on = el('sleepDayEn' + idx).checked;
+      el('sleepDayRow' + idx).className = on ? 'sleep-day-row' : 'sleep-day-row day-off';
+      el('sleepDayStart' + idx).disabled = !on;
+      el('sleepDayEnd' + idx).disabled = !on;
+    }
+
+    function seedSleepDaysFromSingle() {
+      var st = el('sleepStart').value || '22:30';
+      var en = el('sleepEnd').value || '07:00';
+      for (var i = 0; i < 7; i++) {
+        el('sleepDayEn' + i).checked = true;
+        el('sleepDayStart' + i).value = st;
+        el('sleepDayEnd' + i).value = en;
+        syncSleepDayRowState(i);
+      }
+    }
 
     function populateZones(selectEl) {
       selectEl.innerHTML = '';
@@ -371,9 +521,14 @@
       el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
       var anyShade = el('shadeSub').checked || el('shadeMain').checked;
       el('shadeWindowRow').className = anyShade ? 'field' : 'field hidden';
-      var anyPage = el('pageCal').checked || el('pageWeather').checked;
-      el('pageFlickRow').className = anyPage ? 'field' : 'field hidden';
-      el('pageTimeoutRow').className = anyPage ? 'field' : 'field hidden';
+      var sleepOn = el('sleepEnabled').checked;
+      var byDay = el('sleepByDay').checked;
+      el('sleepOptions').className = sleepOn ? '' : 'hidden';
+      el('sleepSingleRow').className = byDay ? 'field grid2 hidden' : 'field grid2';
+      el('sleepDaysBlock').className = byDay ? 'field' : 'field hidden';
+      var anyFlick = el('pageCal').checked || el('pageWeather').checked || sleepOn;
+      el('pageFlickRow').className = anyFlick ? 'field' : 'field hidden';
+      el('pageTimeoutRow').className = anyFlick ? 'field' : 'field hidden';
     }
 
     function applyState(state) {
@@ -390,6 +545,18 @@
       el('pageWeather').checked = !!s.pageWeather;
       el('pageFlick').value = String(s.pageFlick === 1 ? 1 : 0);
       el('pageTimeout').value = String(s.pageTimeout || 8);
+      el('sleepEnabled').checked = !!s.sleepEnabled;
+      el('sleepByDay').checked = !!s.sleepByDay;
+      el('sleepStart').value = s.sleepStart || '22:30';
+      el('sleepEnd').value = s.sleepEnd || '07:00';
+      var days = s.sleepDays || [];
+      for (var d = 0; d < 7; d++) {
+        var dayCfg = days[d] || { enabled: 1, start: s.sleepStart || '22:30', end: s.sleepEnd || '07:00' };
+        el('sleepDayEn' + d).checked = !!dayCfg.enabled;
+        el('sleepDayStart' + d).value = dayCfg.start || s.sleepStart || '22:30';
+        el('sleepDayEnd' + d).value = dayCfg.end || s.sleepEnd || '07:00';
+        syncSleepDayRowState(d);
+      }
       el('btVibe').checked = !!s.btVibe;
       populateLocations(state.locations || [], s.locationId || '');
 
@@ -410,6 +577,14 @@
     function collectSettings() {
       var tz1Off = parseInt(el('tz1Offset').value, 10);
       var tz2Off = parseInt(el('tz2Offset').value, 10);
+      var sleepDays = [];
+      for (var i = 0; i < 7; i++) {
+        sleepDays.push({
+          enabled: el('sleepDayEn' + i).checked ? 1 : 0,
+          start: el('sleepDayStart' + i).value || '22:30',
+          end: el('sleepDayEnd' + i).value || '07:00'
+        });
+      }
       return {
         themeMode: parseInt(el('themeMode').value, 10) || 0,
         shadeSub: el('shadeSub').checked ? 1 : 0,
@@ -420,6 +595,11 @@
         pageWeather: el('pageWeather').checked ? 1 : 0,
         pageFlick: parseInt(el('pageFlick').value, 10) === 1 ? 1 : 0,
         pageTimeout: parseInt(el('pageTimeout').value, 10) || 8,
+        sleepEnabled: el('sleepEnabled').checked ? 1 : 0,
+        sleepByDay: el('sleepByDay').checked ? 1 : 0,
+        sleepStart: el('sleepStart').value || '22:30',
+        sleepEnd: el('sleepEnd').value || '07:00',
+        sleepDays: sleepDays,
         btVibe: el('btVibe').checked ? 1 : 0,
         locationId: el('locationId').value || '',
         tz1: {
@@ -470,9 +650,12 @@
       schedulePush();
     }
 
+    buildSleepDayRows();
     populateZones(el('tz1Zone'));
     populateZones(el('tz2Zone'));
     // Initialize default form values accurately before PKJS state arrives
+    el('sleepStart').value = '22:30';
+    el('sleepEnd').value = '07:00';
     el('tz1Label').value = 'UTC';
     el('tz1Zone').value = 'UTC';
     el('tz1Offset').value = '0';
@@ -486,6 +669,16 @@
     el('shadeMain').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
     el('shadeWindow').addEventListener('change', schedulePush);
     el('uvTint').addEventListener('change', schedulePush);
+    el('sleepEnabled').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('sleepStart').addEventListener('change', schedulePush);
+    el('sleepEnd').addEventListener('change', schedulePush);
+    el('sleepByDay').addEventListener('change', function () {
+      if (el('sleepByDay').checked) {
+        seedSleepDaysFromSingle();
+      }
+      syncCustomVisibility();
+      schedulePush();
+    });
     el('pageCal').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
     el('pageWeather').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
     el('pageFlick').addEventListener('change', schedulePush);

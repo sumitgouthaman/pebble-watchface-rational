@@ -4,9 +4,10 @@
 #include "theme.h"
 
 typedef enum {
-  PAGE_MAIN     = 0,
-  PAGE_CALENDAR = 1,
-  PAGE_WEATHER  = 2
+  PAGE_MAIN       = 0,
+  PAGE_SLEEP_MAIN = 1,
+  PAGE_CALENDAR   = 2,
+  PAGE_WEATHER    = 3
 } RationalPage;
 
 void pages_draw_calendar(GContext *ctx, const RationalState *state, time_t now,
