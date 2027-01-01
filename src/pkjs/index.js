@@ -1054,11 +1054,33 @@ function subscribeAll() {
 
 // ---------------------------------------------------------------- config page messaging
 
+function getWatchInfo() {
+  var platform = '';
+  var model = '';
+  try {
+    if (typeof Pebble !== 'undefined' && typeof Pebble.getActiveWatchInfo === 'function') {
+      var info = Pebble.getActiveWatchInfo();
+      if (info) {
+        if (typeof info.platform === 'string') platform = info.platform.toLowerCase();
+        if (typeof info.model === 'string') model = info.model;
+      }
+    }
+  } catch (err) {
+    log('getActiveWatchInfo failed: ' + err);
+  }
+  var isColor = !(platform === 'aplite' || platform === 'diorite' || platform === 'flint');
+  return {
+    platform: platform,
+    model: model,
+    isColor: isColor
+  };
+}
+
 Pebble.addEventListener('configmessage', function (e) {
   var msg = (e && e.data) || {};
   switch (msg.type) {
     case 'getState':
-      e.respond({ settings: settings, locations: savedLocations });
+      e.respond({ settings: settings, locations: savedLocations, watch: getWatchInfo() });
       return;
     case 'saveSettings':
       saveSettings(msg.settings);
@@ -1078,7 +1100,7 @@ Pebble.addEventListener('configmessage', function (e) {
       } else {
         schedulePush(false);
       }
-      e.respond({ settings: settings, locations: savedLocations });
+      e.respond({ settings: settings, locations: savedLocations, watch: getWatchInfo() });
       return;
     default:
       e.respond({ error: 'Unknown config message type' });

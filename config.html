@@ -2,57 +2,231 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>Rational Settings</title>
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f6f6f7;
-      --card: #ffffff;
-      --border: rgba(128, 128, 128, 0.25);
-      --text: #111114;
-      --muted: #666670;
-      --accent: #ff5500;
-      --danger: #d93025;
+      --bg-light: #f4f4f6;
+      --bg-dark: #111114;
+      --card-light: #ffffff;
+      --card-dark: #1c1c21;
+      --subtle-light: #f7f7f9;
+      --subtle-dark: #25252c;
+      --header-light: rgba(244, 244, 246, 0.92);
+      --header-dark: rgba(17, 17, 20, 0.92);
+      --border-light: rgba(17, 17, 20, 0.14);
+      --border-dark: rgba(255, 255, 255, 0.14);
+      --input-border-light: rgba(17, 17, 20, 0.28);
+      --input-border-dark: rgba(255, 255, 255, 0.24);
+      --text-light: #111114;
+      --text-dark: #f4f4f6;
+      --muted-light: #5c5c66;
+      --muted-dark: #a0a0ad;
+      --accent-light: #e04800;
+      --accent-dark: #ff6b1a;
+      --accent-soft-light: rgba(224, 72, 0, 0.12);
+      --accent-soft-dark: rgba(255, 107, 26, 0.18);
+      --ok-light: #137333;
+      --ok-dark: #5bb974;
+      --ok-soft-light: rgba(19, 115, 51, 0.12);
+      --ok-soft-dark: rgba(91, 185, 116, 0.16);
+      --danger-light: #c5221f;
+      --danger-dark: #ff6b6b;
+      --danger-soft-light: rgba(197, 34, 31, 0.10);
+      --danger-soft-dark: rgba(255, 107, 107, 0.16);
+      --switch-off-light: #c8c8d0;
+      --switch-off-dark: #3f3f4a;
+      --switch-thumb: #ffffff;
+
+      --bg: var(--bg-light);
+      --card: var(--card-light);
+      --subtle: var(--subtle-light);
+      --header-bg: var(--header-light);
+      --border: var(--border-light);
+      --input-border: var(--input-border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --accent-soft: var(--accent-soft-light);
+      --ok: var(--ok-light);
+      --ok-soft: var(--ok-soft-light);
+      --danger: var(--danger-light);
+      --danger-soft: var(--danger-soft-light);
+      --switch-off: var(--switch-off-light);
+      --target-size: 40px;
     }
+
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #111114;
-        --card: #1c1c21;
-        --border: rgba(255, 255, 255, 0.14);
-        --text: #f4f4f6;
-        --muted: #9a9aa6;
-        --accent: #ff6b1a;
-        --danger: #ff5c5c;
+        --bg: var(--bg-dark);
+        --card: var(--card-dark);
+        --subtle: var(--subtle-dark);
+        --header-bg: var(--header-dark);
+        --border: var(--border-dark);
+        --input-border: var(--input-border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --ok: var(--ok-dark);
+        --ok-soft: var(--ok-soft-dark);
+        --danger: var(--danger-dark);
+        --danger-soft: var(--danger-soft-dark);
+        --switch-off: var(--switch-off-dark);
       }
     }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --card: light-dark(var(--card-light), var(--card-dark));
+        --subtle: light-dark(var(--subtle-light), var(--subtle-dark));
+        --header-bg: light-dark(var(--header-light), var(--header-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --input-border: light-dark(var(--input-border-light), var(--input-border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
+        --danger: light-dark(var(--danger-light), var(--danger-dark));
+        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+        --switch-off: light-dark(var(--switch-off-light), var(--switch-off-dark));
+      }
+    }
+
+    @media (pointer: coarse) {
+      :root {
+        --target-size: 44px;
+      }
+    }
+
     * { box-sizing: border-box; }
+
+    html {
+      scroll-padding-top: calc(5.25rem + env(safe-area-inset-top, 0px));
+      accent-color: var(--accent);
+    }
+
     body {
       margin: 0;
-      padding: 18px 16px 36px;
-      font: 15px/1.4 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
+      overflow-wrap: break-word;
     }
-    header { margin-bottom: 16px; }
+
+    .visually-hidden {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
+    }
+
+    /* Sticky header so live sync feedback remains visible while scrolling */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--header-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding-top: max(12px, env(safe-area-inset-top, 0px));
+      padding-bottom: 10px;
+      padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    }
+
+    .topbar-inner,
+    .container {
+      max-width: 560px;
+      margin-inline: auto;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
     h1 {
-      font-size: 24px;
+      font-size: 21px;
       font-weight: 700;
       letter-spacing: -0.02em;
-      margin: 0 0 4px;
+      margin: 0;
+      text-wrap: balance;
     }
+
     .status {
       font-size: 13px;
       color: var(--muted);
-      margin: 0;
+      margin: 3px 0 0;
+      text-wrap: pretty;
     }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      line-height: 1.2;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      flex: 0 0 auto;
+    }
+
+    .pill.pill-ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .pill.pill-muted {
+      background: var(--subtle);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .pill.pill-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .container {
+      padding-top: 14px;
+      padding-bottom: max(36px, env(safe-area-inset-bottom, 0px));
+      padding-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px));
+    }
+
+    fieldset.settings-group {
+      border: 0;
+      margin: 0;
+      padding: 0;
+      min-inline-size: 0;
+    }
+
+    fieldset.settings-group:disabled {
+      opacity: 0.6;
+    }
+
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 14px;
       margin-bottom: 14px;
     }
+
     .card h2 {
       font-size: 12px;
       font-weight: 700;
@@ -60,43 +234,330 @@
       letter-spacing: 0.06em;
       color: var(--muted);
       margin: 0 0 12px;
+      text-wrap: balance;
     }
-    .field { margin-bottom: 12px; }
-    .field:last-child { margin-bottom: 0; }
-    .field label {
+
+    .setting-row + .setting-row {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      margin-top: 12px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .field > label {
       display: block;
       font-size: 13px;
       font-weight: 600;
       margin-bottom: 5px;
     }
-    .hint {
+
+    .label-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .label-row label {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .offset-badge {
       font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    .hint {
+      font-size: 12.5px;
+      line-height: 1.4;
       color: var(--muted);
       margin: 5px 0 0;
+      text-wrap: pretty;
     }
-    select, input[type="text"], input[type="number"], input[type="time"] {
+
+    select,
+    input[type="text"],
+    input[type="number"],
+    input[type="time"] {
       width: 100%;
-      padding: 10px 11px;
+      min-block-size: var(--target-size);
+      padding: 9px 11px;
       font: inherit;
-      font-size: 15px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+      font-size: max(1rem, 1em);
+      border-radius: 9px;
+      border: 1px solid var(--input-border);
       background: var(--bg);
       color: var(--text);
     }
+
+    select:focus-visible,
+    input:focus-visible,
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     .grid2 {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 10px;
     }
-    .sleep-days-header,
-    .sleep-day-row {
-      display: grid;
-      grid-template-columns: 74px 1fr 1fr;
-      gap: 8px;
+
+    /* Accessible pill switch */
+    .toggle-row {
+      display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-block-size: var(--target-size);
+      cursor: pointer;
     }
+
+    .toggle-copy {
+      min-inline-size: 0;
+      flex: 1 1 auto;
+    }
+
+    .toggle-title {
+      display: block;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .toggle-sub {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.35;
+      text-wrap: pretty;
+    }
+
+    .toggle-input {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 46px;
+      height: 28px;
+      flex: 0 0 auto;
+      margin: 0;
+      border: 0;
+      border-radius: 999px;
+      background: var(--switch-off);
+      cursor: pointer;
+    }
+
+    .toggle-input::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--switch-thumb);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    }
+
+    .toggle-input:checked {
+      background: var(--accent);
+    }
+
+    .toggle-input:checked::after {
+      transform: translateX(18px);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .toggle-input {
+        transition: background-color 0.16s ease;
+      }
+      .toggle-input::after {
+        transition: transform 0.16s ease;
+      }
+    }
+
+    /* Indented nested panel for conditional child controls */
+    .subpanel {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-inline-start: 3px solid var(--accent);
+    }
+
+    .subpanel-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0 0 2px;
+    }
+
+    .subpanel-context {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0 0 10px;
+      text-wrap: pretty;
+    }
+
+    /* Collapsible disclosure for Color Shading */
+    .disclosure {
+      border-top: 1px solid var(--border);
+      margin-top: 12px;
+      padding-top: 6px;
+    }
+
+    .disclosure summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-block-size: var(--target-size);
+      padding: 4px 0;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .disclosure summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .disclosure summary::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-inline-end: 2px solid var(--muted);
+      border-bottom: 2px solid var(--muted);
+      transform: rotate(-45deg);
+      margin-inline-start: 3px;
+      margin-inline-end: 2px;
+    }
+
+    .disclosure[open] > summary::before {
+      transform: rotate(45deg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .disclosure summary::before {
+        transition: transform 0.18s ease;
+      }
+      @supports (interpolate-size: allow-keywords) {
+        .disclosure::details-content {
+          interpolate-size: allow-keywords;
+          overflow: clip;
+          contain: layout;
+          transition: block-size 0.22s ease, content-visibility 0.22s ease allow-discrete;
+        }
+        .disclosure:not([open])::details-content {
+          block-size: 0;
+        }
+      }
+    }
+
+    .disclosure-meta {
+      margin-inline-start: auto;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .disclosure-meta.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .disclosure-body {
+      padding-top: 8px;
+    }
+
+    /* World clock blocks */
+    .clock-block + .clock-block {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 14px;
+    }
+
+    .clock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .clock-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .clock-preview {
+      font-size: 12.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    /* Sleep weekday container query layout */
+    .sleep-quick-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .quick-btn {
+      padding: 6px 10px;
+      min-block-size: 36px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--input-border);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    @media (pointer: coarse) {
+      .quick-btn {
+        min-block-size: 40px;
+      }
+    }
+
+    .sleep-days-wrap {
+      container: sleepdays / inline-size;
+    }
+
     .sleep-days-header {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8px;
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
@@ -104,75 +565,73 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
+
     .sleep-day-row {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
       margin-bottom: 8px;
     }
+
     .sleep-day-row:last-child {
       margin-bottom: 0;
     }
+
     .sleep-day-check {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 7px;
+      min-block-size: var(--target-size);
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
       margin: 0;
     }
+
     .sleep-day-check input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--accent);
+      width: 19px;
+      height: 19px;
       margin: 0;
       flex: 0 0 auto;
     }
+
     .sleep-day-row input[type="time"] {
       padding: 7px 6px;
-      font-size: 14px;
+      min-block-size: var(--target-size);
     }
+
     .sleep-day-row.day-off input[type="time"] {
       opacity: 0.45;
     }
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      cursor: pointer;
+
+    @container sleepdays (inline-size < 310px) {
+      .sleep-days-header {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .sleep-days-header > :first-child {
+        display: none;
+      }
+      .sleep-day-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sleep-day-row:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+      }
+      .sleep-day-check {
+        grid-column: 1 / -1;
+        min-block-size: 32px;
+      }
     }
-    .toggle-row span {
-      font-size: 15px;
-      font-weight: 500;
-    }
-    .toggle-row input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      accent-color: var(--accent);
-      flex: 0 0 auto;
-    }
-    .subhead {
-      font-size: 14px;
-      font-weight: 700;
-      margin: 0 0 10px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-    .subhead:first-of-type {
-      padding-top: 0;
-      border-top: none;
-    }
-    .hidden { display: none; }
-    fieldset.settings-group {
-      border: 0;
-      margin: 0;
-      padding: 0;
-    }
-    fieldset.settings-group:disabled {
-      opacity: 0.6;
-    }
+
+    /* Reset button with two-tap inline confirmation */
     .danger-btn {
       width: 100%;
-      padding: 12px;
+      min-block-size: 46px;
+      padding: 11px 14px;
       font: inherit;
       font-size: 15px;
       font-weight: 600;
@@ -182,219 +641,305 @@
       color: var(--danger);
       cursor: pointer;
     }
-    .pill {
-      display: inline-block;
-      font-size: 12px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(255, 85, 0, 0.14);
-      color: var(--accent);
-      font-weight: 600;
-      margin-left: 6px;
-      vertical-align: middle;
+
+    .danger-btn.confirming {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
+    .hidden {
+      display: none !important;
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Rational <span class="pill" id="liveBadge">Syncing</span></h1>
-    <p class="status" id="status">Connecting to watchface…</p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-row">
+        <h1>Rational</h1>
+        <span class="pill" id="liveBadge">Syncing</span>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite">Connecting to watchface…</p>
+    </div>
   </header>
 
-  <fieldset id="controls" class="settings-group" disabled>
-  <section class="card">
-    <h2>Appearance</h2>
-    <div class="field">
-      <label for="themeMode">Theme Mode</label>
-      <select id="themeMode">
-        <option value="0">Auto Reverse (Dark day / Light night)</option>
-        <option value="1">Auto (Light day / Dark night)</option>
-        <option value="2">Always Dark</option>
-        <option value="3">Always Light</option>
-      </select>
-      <p class="hint">Auto modes switch at your local sunrise and sunset times.</p>
-    </div>
+  <main class="container">
+    <fieldset id="controls" class="settings-group" disabled>
+      <legend class="visually-hidden">Rational watchface settings</legend>
 
-    <div class="subhead">Color Shading (Pebble Time 2)</div>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Shade Row 3 time cells (UTC / IST)</span>
-        <input type="checkbox" id="shadeSub">
-      </label>
-    </div>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Shade Main Clock band</span>
-        <input type="checkbox" id="shadeMain">
-      </label>
-    </div>
-    <div class="field hidden" id="shadeWindowRow">
-      <label for="shadeWindow">Time Shading Window</label>
-      <select id="shadeWindow">
-        <option value="0">Strict PM (12:00 PM – 11:59 PM)</option>
-        <option value="1">Night hours (6:00 PM – 5:59 AM)</option>
-      </select>
-      <p class="hint">Darker background always indicates PM/Night; lighter indicates AM/Day in both themes.</p>
-    </div>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Tint UV cell background by level</span>
-        <input type="checkbox" id="uvTint">
-      </label>
-      <p class="hint">Stays untinted at UV 0; fills the UV cell with theme-matched WHO colors for UV 1+.</p>
-    </div>
-  </section>
+      <section class="card" aria-labelledby="sec-appearance">
+        <h2 id="sec-appearance">Appearance</h2>
 
-  <section class="card">
-    <h2>Sleep Mode</h2>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Enable Sleep Mode</span>
-        <input type="checkbox" id="sleepEnabled">
-      </label>
-      <p class="hint">Shows a larger clock with only your next watch alarm and sunrise during bedtime. Wrist-flick peeks at the full watchface.</p>
-    </div>
-
-    <div id="sleepOptions" class="hidden">
-      <div class="field grid2" id="sleepSingleRow">
-        <div>
-          <label for="sleepStart">Start</label>
-          <input type="time" id="sleepStart" value="22:30">
+        <div class="field">
+          <label for="themeMode">Theme Mode</label>
+          <select id="themeMode" aria-describedby="themeModeHint">
+            <option value="0">Auto Reverse (Dark day / Light night)</option>
+            <option value="1">Auto (Light day / Dark night)</option>
+            <option value="2">Always Dark</option>
+            <option value="3">Always Light</option>
+          </select>
+          <p class="hint" id="themeModeHint">Auto modes switch at your local sunrise and sunset times.</p>
         </div>
-        <div>
-          <label for="sleepEnd">End</label>
-          <input type="time" id="sleepEnd" value="07:00">
+
+        <details class="disclosure" id="colorShadingDetails">
+          <summary>
+            <span>Color Shading</span>
+            <span class="disclosure-meta" id="colorShadingBadge">Off</span>
+          </summary>
+
+          <div class="disclosure-body">
+            <div class="setting-row">
+              <label class="toggle-row" for="shadeMain">
+                <span class="toggle-copy">
+                  <span class="toggle-title">Shade main clock</span>
+                  <span class="toggle-sub">Tints the main clock area by time of day.</span>
+                </span>
+                <input type="checkbox" role="switch" class="toggle-input" id="shadeMain">
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-row" for="shadeSub">
+                <span class="toggle-copy">
+                  <span class="toggle-title">Shade secondary clocks</span>
+                  <span class="toggle-sub" id="shadeSubHint">Shades UTC and IST cells by time of day.</span>
+                </span>
+                <input type="checkbox" role="switch" class="toggle-input" id="shadeSub">
+              </label>
+
+              <div class="subpanel hidden" id="shadeWindowRow">
+                <div class="field">
+                  <label for="shadeWindow">Shading Window</label>
+                  <select id="shadeWindow" aria-describedby="shadeWindowHint">
+                    <option value="0">Strict PM (12:00 PM – 11:59 PM)</option>
+                    <option value="1">Night hours (6:00 PM – 5:59 AM)</option>
+                  </select>
+                  <p class="hint" id="shadeWindowHint">Darker fill always marks PM/Night; lighter marks AM/Day in both themes.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <label class="toggle-row" for="uvTint">
+                <span class="toggle-copy">
+                  <span class="toggle-title">Tint UV cell by level</span>
+                  <span class="toggle-sub">Untinted at UV 0; fills with theme-matched WHO colors for UV 1+.</span>
+                </span>
+                <input type="checkbox" role="switch" class="toggle-input" id="uvTint">
+              </label>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="sec-clocks">
+        <h2 id="sec-clocks">World Clocks</h2>
+
+        <div class="clock-block">
+          <div class="clock-header">
+            <span class="clock-title">Left Clock</span>
+            <span class="clock-preview" id="tz1Preview" aria-label="Left clock live preview">UTC · --:--</span>
+          </div>
+
+          <div class="field">
+            <label for="tz1Zone">Time Zone</label>
+            <select id="tz1Zone"></select>
+          </div>
+
+          <div class="subpanel field hidden" id="tz1CustomRow">
+            <div class="label-row">
+              <label for="tz1Offset">Custom UTC Offset (minutes)</label>
+              <span class="offset-badge" id="tz1OffsetPreview">UTC+0:00</span>
+            </div>
+            <input type="number" id="tz1Offset" min="-720" max="840" step="15" value="0" enterkeyhint="done" aria-describedby="tz1OffsetHint">
+            <p class="hint" id="tz1OffsetHint">Minutes east of UTC: e.g. 0 for UTC, 330 for +5:30, -480 for -8:00.</p>
+          </div>
+
+          <div class="field grid2">
+            <div>
+              <label for="tz1Label">Label</label>
+              <input type="text" id="tz1Label" maxlength="5" placeholder="UTC" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+            </div>
+            <div>
+              <label for="tz1Is24h">Format</label>
+              <select id="tz1Is24h">
+                <option value="0">12-hour (5:55a)</option>
+                <option value="1">24-hour (05:55)</option>
+              </select>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div class="field">
-        <label class="toggle-row">
-          <span>Configure by weekday</span>
-          <input type="checkbox" id="sleepByDay">
-        </label>
-      </div>
+        <div class="clock-block">
+          <div class="clock-header">
+            <span class="clock-title">Middle Clock</span>
+            <span class="clock-preview" id="tz2Preview" aria-label="Middle clock live preview">IST · --:--</span>
+          </div>
 
-      <div class="field hidden" id="sleepDaysBlock">
-        <div class="sleep-days-header">
-          <span>Night</span>
-          <span>Start</span>
-          <span>End</span>
+          <div class="field">
+            <label for="tz2Zone">Time Zone</label>
+            <select id="tz2Zone"></select>
+          </div>
+
+          <div class="subpanel field hidden" id="tz2CustomRow">
+            <div class="label-row">
+              <label for="tz2Offset">Custom UTC Offset (minutes)</label>
+              <span class="offset-badge" id="tz2OffsetPreview">UTC+5:30</span>
+            </div>
+            <input type="number" id="tz2Offset" min="-720" max="840" step="15" value="330" enterkeyhint="done" aria-describedby="tz2OffsetHint">
+            <p class="hint" id="tz2OffsetHint">Minutes east of UTC: e.g. 330 for +5:30, 540 for +9:00, -300 for -5:00.</p>
+          </div>
+
+          <div class="field grid2">
+            <div>
+              <label for="tz2Label">Label</label>
+              <input type="text" id="tz2Label" maxlength="5" placeholder="IST" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+            </div>
+            <div>
+              <label for="tz2Is24h">Format</label>
+              <select id="tz2Is24h">
+                <option value="0">12-hour (5:55a)</option>
+                <option value="1">24-hour (05:55)</option>
+              </select>
+            </div>
+          </div>
         </div>
-        <div id="sleepDaysList"></div>
-        <p class="hint">Each day sets that night's bedtime through the next morning (e.g. Fri 11:30 PM → Sat 9:00 AM).</p>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <section class="card">
-    <h2>Wrist-Flick Pages</h2>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Calendar page (Today &amp; Later)</span>
-        <input type="checkbox" id="pageCal">
-      </label>
-      <p class="hint">Shows upcoming events from your phone's Calendar plugin on wrist flick.</p>
-    </div>
-    <div class="field">
-      <label class="toggle-row">
-        <span>Detailed Weather page</span>
-        <input type="checkbox" id="pageWeather">
-      </label>
-      <p class="hint">Shows humidity, wind, sunrise/sunset, hourly forecast, and 3-day outlook on flick.</p>
-    </div>
-    <div class="field hidden" id="pageFlickRow">
-      <label for="pageFlick">Activation Gesture</label>
-      <select id="pageFlick">
-        <option value="0">Double Flick (Default)</option>
-        <option value="1">Single Flick</option>
-      </select>
-      <p class="hint">Double flick avoids accidental switches when turning your wrist to wake the backlight. Once open, a single flick advances pages.</p>
-    </div>
-    <div class="field hidden" id="pageTimeoutRow">
-      <label for="pageTimeout">Auto-return to clock</label>
-      <select id="pageTimeout">
-        <option value="6">After 6 seconds</option>
-        <option value="8">After 8 seconds</option>
-        <option value="12">After 12 seconds</option>
-        <option value="20">After 20 seconds</option>
-      </select>
-      <p class="hint">Wrist-flick sensor is only active when an extra page is enabled or while Sleep Mode is active.</p>
-    </div>
-  </section>
+      <section class="card" aria-labelledby="sec-weather">
+        <h2 id="sec-weather">Weather</h2>
+        <div class="field">
+          <label for="locationId">Weather Location</label>
+          <select id="locationId" aria-describedby="locationHint">
+            <option value="">Primary (Auto)</option>
+          </select>
+          <p class="hint" id="locationHint">Saved locations and °F / °C units come from your Pebble app Weather &amp; Preferences plugins.</p>
+        </div>
+      </section>
 
-  <section class="card">
-    <h2>Weather</h2>
-    <div class="field">
-      <label for="locationId">Weather Location</label>
-      <select id="locationId">
-        <option value="">Primary (Auto)</option>
-      </select>
-      <p class="hint">Locations and °F / °C units come from your Pebble app Weather &amp; Preferences plugins.</p>
-    </div>
-  </section>
+      <section class="card" aria-labelledby="sec-sleep">
+        <h2 id="sec-sleep">Sleep Mode</h2>
 
-  <section class="card">
-    <h2>Secondary Clocks (Row 3)</h2>
+        <div class="setting-row">
+          <label class="toggle-row" for="sleepEnabled">
+            <span class="toggle-copy">
+              <span class="toggle-title">Enable Sleep Mode</span>
+              <span class="toggle-sub">Shows an oversized clock with your next watch alarm and sunrise during bedtime. Wrist-flick peeks at the full watchface.</span>
+            </span>
+            <input type="checkbox" role="switch" class="toggle-input" id="sleepEnabled">
+          </label>
+        </div>
 
-    <div class="subhead">Left Clock (Slot 1)</div>
-    <div class="field grid2">
-      <div>
-        <label for="tz1Label">Label</label>
-        <input type="text" id="tz1Label" maxlength="5" placeholder="UTC">
-      </div>
-      <div>
-        <label for="tz1Is24h">Format</label>
-        <select id="tz1Is24h">
-          <option value="1">24-hour (00:25)</option>
-          <option value="0">12-hour (12:25a)</option>
-        </select>
-      </div>
-    </div>
-    <div class="field">
-      <label for="tz1Zone">Time Zone</label>
-      <select id="tz1Zone"></select>
-    </div>
-    <div class="field hidden" id="tz1CustomRow">
-      <label for="tz1Offset">Custom UTC Offset (minutes east of UTC)</label>
-      <input type="number" id="tz1Offset" min="-720" max="840" step="15" value="0">
-      <p class="hint">Examples: 0 for UTC, 330 for IST (+5:30), -480 for PST (-8:00).</p>
-    </div>
+        <div class="subpanel hidden" id="sleepOptions">
+          <div class="field grid2" id="sleepSingleRow">
+            <div>
+              <label for="sleepStart">Bedtime</label>
+              <input type="time" id="sleepStart" value="22:30">
+            </div>
+            <div>
+              <label for="sleepEnd">Wake up</label>
+              <input type="time" id="sleepEnd" value="07:00">
+            </div>
+          </div>
 
-    <div class="subhead">Middle Clock (Slot 2)</div>
-    <div class="field grid2">
-      <div>
-        <label for="tz2Label">Label</label>
-        <input type="text" id="tz2Label" maxlength="5" placeholder="IST">
-      </div>
-      <div>
-        <label for="tz2Is24h">Format</label>
-        <select id="tz2Is24h">
-          <option value="0">12-hour (5:55a)</option>
-          <option value="1">24-hour (05:55)</option>
-        </select>
-      </div>
-    </div>
-    <div class="field">
-      <label for="tz2Zone">Time Zone</label>
-      <select id="tz2Zone"></select>
-    </div>
-    <div class="field hidden" id="tz2CustomRow">
-      <label for="tz2Offset">Custom UTC Offset (minutes east of UTC)</label>
-      <input type="number" id="tz2Offset" min="-720" max="840" step="15" value="330">
-      <p class="hint">Examples: 330 for IST (+5:30), 540 for JST (+9:00), -300 for EST (-5:00).</p>
-    </div>
-  </section>
+          <div class="setting-row">
+            <label class="toggle-row" for="sleepByDay">
+              <span class="toggle-copy">
+                <span class="toggle-title">Different schedule by day</span>
+              </span>
+              <input type="checkbox" role="switch" class="toggle-input" id="sleepByDay">
+            </label>
+          </div>
 
-  <section class="card">
-    <h2>Alerts</h2>
-    <label class="toggle-row">
-      <span>Vibrate on Bluetooth disconnect</span>
-      <input type="checkbox" id="btVibe">
-    </label>
-  </section>
+          <div class="field hidden" id="sleepDaysBlock" style="margin-top: 10px;">
+            <div class="sleep-quick-bar">
+              <button type="button" class="quick-btn" id="copyWeeknightsBtn">Copy Mon → Sun–Thu</button>
+              <button type="button" class="quick-btn" id="copyWeekendBtn">Copy Fri → Sat</button>
+            </div>
+            <div class="sleep-days-wrap">
+              <div class="sleep-days-header">
+                <span>Night</span>
+                <span>Bedtime</span>
+                <span>Wake up</span>
+              </div>
+              <div id="sleepDaysList"></div>
+            </div>
+            <p class="hint">Each day sets that night's bedtime through the next morning (e.g. Fri 11:30 PM → Sat 9:00 AM).</p>
+          </div>
 
-  <button type="button" class="danger-btn" id="resetBtn">Reset to Defaults</button>
-  </fieldset>
+          <p class="hint" style="margin-top: 10px;">Adjust the wrist-flick peek gesture and timeout under Wrist-Flick Pages below.</p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sec-flick">
+        <h2 id="sec-flick">Wrist-Flick Pages</h2>
+
+        <div class="setting-row">
+          <label class="toggle-row" for="pageCal">
+            <span class="toggle-copy">
+              <span class="toggle-title">Calendar page</span>
+              <span class="toggle-sub">Shows upcoming Today &amp; Later events from your phone's Calendar plugin.</span>
+            </span>
+            <input type="checkbox" role="switch" class="toggle-input" id="pageCal">
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <label class="toggle-row" for="pageWeather">
+            <span class="toggle-copy">
+              <span class="toggle-title">Detailed Weather page</span>
+              <span class="toggle-sub">Shows humidity, wind, sunrise/sunset, hourly forecast, and 3-day outlook.</span>
+            </span>
+            <input type="checkbox" role="switch" class="toggle-input" id="pageWeather">
+          </label>
+        </div>
+
+        <div class="subpanel hidden" id="flickGestureGroup">
+          <p class="subpanel-title">Flick Gesture</p>
+          <p class="subpanel-context" id="flickContextHint">Controls opening extra pages from the main clock.</p>
+
+          <div class="field">
+            <label for="pageFlick">Activation Gesture</label>
+            <select id="pageFlick" aria-describedby="pageFlickHint">
+              <option value="0">Double Flick (Default)</option>
+              <option value="1">Single Flick</option>
+            </select>
+            <p class="hint" id="pageFlickHint">Double flick avoids accidental switches when turning your wrist to wake the backlight. Once open, a single flick advances pages.</p>
+          </div>
+
+          <div class="field">
+            <label for="pageTimeout">Auto-return delay</label>
+            <select id="pageTimeout" aria-describedby="pageTimeoutHint">
+              <option value="6">After 6 seconds</option>
+              <option value="8">After 8 seconds</option>
+              <option value="12">After 12 seconds</option>
+              <option value="20">After 20 seconds</option>
+            </select>
+            <p class="hint" id="pageTimeoutHint">Wrist-flick sensor only runs when an extra page is enabled or during Sleep Mode.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sec-general">
+        <h2 id="sec-general">General</h2>
+
+        <div class="setting-row">
+          <label class="toggle-row" for="btVibe">
+            <span class="toggle-copy">
+              <span class="toggle-title">Vibrate on Bluetooth disconnect</span>
+              <span class="toggle-sub">Double-pulse vibration if the watch loses connection to your phone.</span>
+            </span>
+            <input type="checkbox" role="switch" class="toggle-input" id="btVibe">
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <button type="button" class="danger-btn" id="resetBtn">Reset to Defaults</button>
+          <p class="hint hidden" id="resetConfirmHint" role="status" aria-live="polite">Tap again within 4 seconds to restore all default settings.</p>
+        </div>
+      </section>
+    </fieldset>
+  </main>
 
   <script>
     var ZONES = [
@@ -414,12 +959,155 @@
       { id: 'CUSTOM', label: 'Custom UTC offset…', defaultLabel: '', fallbackOffset: 0 }
     ];
 
+    var PLATFORM_NAMES = {
+      emery: 'Pebble Time 2',
+      flint: 'Pebble 2 Duo',
+      basalt: 'Pebble Time',
+      chalk: 'Pebble Time Round',
+      diorite: 'Pebble 2',
+      aplite: 'Pebble Classic',
+      gabbro: 'Pebble Round 2'
+    };
+
     var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     var ready = false;
     var saveTimer = null;
+    var resetConfirmTimer = null;
+    var resetConfirmArmed = false;
+    var watchInfo = { platform: '', model: '', isColor: true };
+    var hasInitializedDisclosure = false;
 
     function el(id) { return document.getElementById(id); }
+
+    function pad2(n) {
+      return (n < 10 ? '0' : '') + n;
+    }
+
+    function setBadge(text, variant) {
+      var b = el('liveBadge');
+      b.textContent = text;
+      b.className = variant ? ('pill pill-' + variant) : 'pill';
+    }
+
+    function formatLiveStatus(prefix) {
+      var name = watchInfo && watchInfo.platform ? PLATFORM_NAMES[watchInfo.platform] : '';
+      return name ? (prefix + ' · ' + name) : prefix;
+    }
+
+    function formatOffsetLabel(mins) {
+      var m = parseInt(mins, 10);
+      if (isNaN(m)) m = 0;
+      m = Math.max(-720, Math.min(840, m));
+      var sign = m >= 0 ? '+' : '-';
+      var abs = Math.abs(m);
+      return 'UTC' + sign + Math.floor(abs / 60) + ':' + pad2(abs % 60);
+    }
+
+    function resolveZoneOffsetMin(zoneId, customOffsetMin) {
+      if (zoneId === 'CUSTOM') {
+        var c = parseInt(customOffsetMin, 10);
+        return isNaN(c) ? 0 : Math.max(-720, Math.min(840, c));
+      }
+      if (zoneId === 'UTC') return 0;
+      if (zoneId === 'Asia/Kolkata') return 330;
+
+      try {
+        if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+          var now = new Date();
+          var dtf = new Intl.DateTimeFormat('en-US', {
+            timeZone: zoneId,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+          });
+          var parts = dtf.formatToParts(now);
+          var map = {};
+          for (var i = 0; i < parts.length; i++) {
+            map[parts[i].type] = parts[i].value;
+          }
+          var hr = parseInt(map.hour, 10);
+          if (hr === 24) hr = 0;
+          var asUtc = Date.UTC(
+            parseInt(map.year, 10),
+            parseInt(map.month, 10) - 1,
+            parseInt(map.day, 10),
+            hr,
+            parseInt(map.minute, 10),
+            parseInt(map.second, 10)
+          );
+          var diffMin = Math.round((asUtc - now.getTime()) / 60000);
+          if (!isNaN(diffMin) && diffMin >= -720 && diffMin <= 840) {
+            return diffMin;
+          }
+        }
+      } catch (e) {}
+
+      for (var z = 0; z < ZONES.length; z++) {
+        if (ZONES[z].id === zoneId) return ZONES[z].fallbackOffset;
+      }
+      return 0;
+    }
+
+    function formatPreviewTime(offsetMin, is24h) {
+      var d = new Date(Date.now() + offsetMin * 60000);
+      var h = d.getUTCHours();
+      var m = d.getUTCMinutes();
+      if (is24h) {
+        return pad2(h) + ':' + pad2(m);
+      }
+      var ap = h >= 12 ? 'p' : 'a';
+      var h12 = h % 12;
+      if (h12 === 0) h12 = 12;
+      return h12 + ':' + pad2(m) + ap;
+    }
+
+    function updateDynamicCopyAndPreviews() {
+      var lbl1 = (el('tz1Label').value || 'UTC').trim().toUpperCase().slice(0, 5) || 'UTC';
+      var lbl2 = (el('tz2Label').value || 'IST').trim().toUpperCase().slice(0, 5) || 'IST';
+
+      // Dynamic shade secondary clock hint using user's actual labels
+      el('shadeSubHint').textContent = 'Shades ' + lbl1 + ' and ' + lbl2 + ' cells by time of day.';
+
+      // Live World Clock previews
+      var off1 = resolveZoneOffsetMin(el('tz1Zone').value, el('tz1Offset').value);
+      var off2 = resolveZoneOffsetMin(el('tz2Zone').value, el('tz2Offset').value);
+      el('tz1Preview').textContent = lbl1 + ' · ' + formatPreviewTime(off1, el('tz1Is24h').value === '1');
+      el('tz2Preview').textContent = lbl2 + ' · ' + formatPreviewTime(off2, el('tz2Is24h').value === '1');
+
+      // Formatted custom UTC offset labels
+      el('tz1OffsetPreview').textContent = formatOffsetLabel(el('tz1Offset').value);
+      el('tz2OffsetPreview').textContent = formatOffsetLabel(el('tz2Offset').value);
+
+      // Color shading summary badge
+      var shadeCount = (el('shadeMain').checked ? 1 : 0) +
+                       (el('shadeSub').checked ? 1 : 0) +
+                       (el('uvTint').checked ? 1 : 0);
+      var badge = el('colorShadingBadge');
+      if (shadeCount > 0) {
+        badge.textContent = shadeCount + ' active';
+        badge.className = 'disclosure-meta active';
+      } else {
+        badge.textContent = 'Off';
+        badge.className = 'disclosure-meta';
+      }
+
+      // Contextual copy for Flick Gesture panel
+      var hasPages = el('pageCal').checked || el('pageWeather').checked;
+      var sleepOn = el('sleepEnabled').checked;
+      var ctx = el('flickContextHint');
+      if (hasPages && sleepOn) {
+        ctx.textContent = 'Controls opening extra pages and peeking during Sleep Mode.';
+      } else if (sleepOn) {
+        ctx.textContent = 'Controls peeking at the full watchface during Sleep Mode.';
+      } else {
+        ctx.textContent = 'Controls opening extra pages from the main clock.';
+      }
+    }
 
     function buildSleepDayRows() {
       var list = el('sleepDaysList');
@@ -444,11 +1132,13 @@
         st.type = 'time';
         st.id = 'sleepDayStart' + i;
         st.value = '22:30';
+        st.setAttribute('aria-label', DAY_NAMES[i] + ' bedtime');
 
         var en = document.createElement('input');
         en.type = 'time';
         en.id = 'sleepDayEnd' + i;
         en.value = '07:00';
+        en.setAttribute('aria-label', DAY_NAMES[i] + ' wake up');
 
         row.appendChild(lbl);
         row.appendChild(st);
@@ -471,6 +1161,17 @@
       el('sleepDayRow' + idx).className = on ? 'sleep-day-row' : 'sleep-day-row day-off';
       el('sleepDayStart' + idx).disabled = !on;
       el('sleepDayEnd' + idx).disabled = !on;
+    }
+
+    function hasCustomSleepDays() {
+      var firstStart = el('sleepDayStart0').value;
+      var firstEnd = el('sleepDayEnd0').value;
+      for (var i = 0; i < 7; i++) {
+        if (!el('sleepDayEn' + i).checked) return true;
+        if (el('sleepDayStart' + i).value !== firstStart) return true;
+        if (el('sleepDayEnd' + i).value !== firstEnd) return true;
+      }
+      return false;
     }
 
     function seedSleepDaysFromSingle() {
@@ -516,23 +1217,34 @@
       }
     }
 
-    function syncCustomVisibility() {
-      el('tz1CustomRow').className = el('tz1Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
-      el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'field' : 'field hidden';
+    function syncVisibility() {
+      var isColor = !watchInfo || watchInfo.isColor !== false;
+      el('colorShadingDetails').className = isColor ? 'disclosure' : 'disclosure hidden';
+
       var anyShade = el('shadeSub').checked || el('shadeMain').checked;
-      el('shadeWindowRow').className = anyShade ? 'field' : 'field hidden';
+      el('shadeWindowRow').className = anyShade ? 'subpanel' : 'subpanel hidden';
+
+      el('tz1CustomRow').className = el('tz1Zone').value === 'CUSTOM' ? 'subpanel field' : 'subpanel field hidden';
+      el('tz2CustomRow').className = el('tz2Zone').value === 'CUSTOM' ? 'subpanel field' : 'subpanel field hidden';
+
       var sleepOn = el('sleepEnabled').checked;
       var byDay = el('sleepByDay').checked;
-      el('sleepOptions').className = sleepOn ? '' : 'hidden';
+      el('sleepOptions').className = sleepOn ? 'subpanel' : 'subpanel hidden';
       el('sleepSingleRow').className = byDay ? 'field grid2 hidden' : 'field grid2';
       el('sleepDaysBlock').className = byDay ? 'field' : 'field hidden';
+
       var anyFlick = el('pageCal').checked || el('pageWeather').checked || sleepOn;
-      el('pageFlickRow').className = anyFlick ? 'field' : 'field hidden';
-      el('pageTimeoutRow').className = anyFlick ? 'field' : 'field hidden';
+      el('flickGestureGroup').className = anyFlick ? 'subpanel' : 'subpanel hidden';
+
+      updateDynamicCopyAndPreviews();
     }
 
     function applyState(state) {
       if (!state || !state.settings) return false;
+      if (state.watch && typeof state.watch === 'object') {
+        watchInfo = state.watch;
+      }
+
       var s = state.settings;
       var tz1 = s.tz1 || {};
       var tz2 = s.tz2 || {};
@@ -541,6 +1253,12 @@
       el('shadeMain').checked = !!s.shadeMain;
       el('shadeWindow').value = String(s.shadeWindow || 0);
       el('uvTint').checked = !!s.uvTint;
+
+      if (!hasInitializedDisclosure) {
+        hasInitializedDisclosure = true;
+        el('colorShadingDetails').open = !!(s.shadeMain || s.shadeSub || s.uvTint);
+      }
+
       el('pageCal').checked = !!s.pageCal;
       el('pageWeather').checked = !!s.pageWeather;
       el('pageFlick').value = String(s.pageFlick === 1 ? 1 : 0);
@@ -570,7 +1288,7 @@
       el('tz2Zone').value = tz2.zone || 'Asia/Kolkata';
       el('tz2Offset').value = String(tz2.offsetMin !== undefined ? tz2.offsetMin : 330);
 
-      syncCustomVisibility();
+      syncVisibility();
       return true;
     }
 
@@ -619,13 +1337,18 @@
 
     function pushSettings() {
       if (!ready || !window.Pebble) return;
-      el('liveBadge').textContent = 'Saving…';
+      setBadge('Saving…', '');
       var settings = collectSettings();
-      Pebble.sendMessage('pkjs', { type: 'saveSettings', settings: settings }).then(function () {
-        el('liveBadge').textContent = 'Saved';
-        el('status').textContent = 'Changes apply to your watch immediately.';
+      Pebble.sendMessage('pkjs', { type: 'saveSettings', settings: settings }).then(function (res) {
+        if (res && res.error) {
+          setBadge('Error', 'danger');
+          el('status').textContent = 'Could not save settings to watchface.';
+          return;
+        }
+        setBadge('Saved', 'ok');
+        el('status').textContent = formatLiveStatus('Changes apply to your watch immediately');
       }, function () {
-        el('liveBadge').textContent = 'Error';
+        setBadge('Error', 'danger');
         el('status').textContent = 'Could not reach watchface.';
       });
     }
@@ -633,6 +1356,18 @@
     function schedulePush() {
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(pushSettings, 150);
+    }
+
+    function disarmResetConfirm() {
+      resetConfirmArmed = false;
+      if (resetConfirmTimer) {
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = null;
+      }
+      var btn = el('resetBtn');
+      btn.textContent = 'Reset to Defaults';
+      btn.className = 'danger-btn';
+      el('resetConfirmHint').className = 'hint hidden';
     }
 
     function onZoneChanged(zoneEl, labelEl, offsetEl) {
@@ -646,64 +1381,118 @@
           break;
         }
       }
-      syncCustomVisibility();
+      syncVisibility();
       schedulePush();
     }
 
     buildSleepDayRows();
     populateZones(el('tz1Zone'));
     populateZones(el('tz2Zone'));
-    // Initialize default form values accurately before PKJS state arrives
+
+    // Initialize accurate defaults before PKJS state arrives
     el('sleepStart').value = '22:30';
     el('sleepEnd').value = '07:00';
     el('tz1Label').value = 'UTC';
+    el('tz1Is24h').value = '1';
     el('tz1Zone').value = 'UTC';
     el('tz1Offset').value = '0';
     el('tz2Label').value = 'IST';
+    el('tz2Is24h').value = '0';
     el('tz2Zone').value = 'Asia/Kolkata';
     el('tz2Offset').value = '330';
-    syncCustomVisibility();
+    syncVisibility();
+
+    // Refresh live clock previews periodically
+    setInterval(updateDynamicCopyAndPreviews, 15000);
 
     el('themeMode').addEventListener('change', schedulePush);
-    el('shadeSub').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
-    el('shadeMain').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
+    el('shadeMain').addEventListener('change', function () { syncVisibility(); schedulePush(); });
+    el('shadeSub').addEventListener('change', function () { syncVisibility(); schedulePush(); });
     el('shadeWindow').addEventListener('change', schedulePush);
-    el('uvTint').addEventListener('change', schedulePush);
-    el('sleepEnabled').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
-    el('sleepStart').addEventListener('change', schedulePush);
-    el('sleepEnd').addEventListener('change', schedulePush);
-    el('sleepByDay').addEventListener('change', function () {
-      if (el('sleepByDay').checked) {
-        seedSleepDaysFromSingle();
-      }
-      syncCustomVisibility();
-      schedulePush();
-    });
-    el('pageCal').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
-    el('pageWeather').addEventListener('change', function () { syncCustomVisibility(); schedulePush(); });
-    el('pageFlick').addEventListener('change', schedulePush);
-    el('pageTimeout').addEventListener('change', schedulePush);
-    el('locationId').addEventListener('change', schedulePush);
-    el('btVibe').addEventListener('change', schedulePush);
-    el('tz1Label').addEventListener('input', schedulePush);
-    el('tz1Is24h').addEventListener('change', schedulePush);
-    el('tz1Offset').addEventListener('input', schedulePush);
+    el('uvTint').addEventListener('change', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
+
+    el('tz1Label').addEventListener('input', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
+    el('tz1Is24h').addEventListener('change', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
+    el('tz1Offset').addEventListener('input', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
     el('tz1Zone').addEventListener('change', function () {
       onZoneChanged(el('tz1Zone'), el('tz1Label'), el('tz1Offset'));
     });
-    el('tz2Label').addEventListener('input', schedulePush);
-    el('tz2Is24h').addEventListener('change', schedulePush);
-    el('tz2Offset').addEventListener('input', schedulePush);
+
+    el('tz2Label').addEventListener('input', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
+    el('tz2Is24h').addEventListener('change', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
+    el('tz2Offset').addEventListener('input', function () { updateDynamicCopyAndPreviews(); schedulePush(); });
     el('tz2Zone').addEventListener('change', function () {
       onZoneChanged(el('tz2Zone'), el('tz2Label'), el('tz2Offset'));
     });
 
+    el('locationId').addEventListener('change', schedulePush);
+
+    el('sleepEnabled').addEventListener('change', function () { syncVisibility(); schedulePush(); });
+    el('sleepStart').addEventListener('change', schedulePush);
+    el('sleepEnd').addEventListener('change', schedulePush);
+    el('sleepByDay').addEventListener('change', function () {
+      if (el('sleepByDay').checked && !hasCustomSleepDays()) {
+        seedSleepDaysFromSingle();
+      }
+      syncVisibility();
+      schedulePush();
+    });
+
+    el('copyWeeknightsBtn').addEventListener('click', function () {
+      var on = el('sleepDayEn1').checked;
+      var st = el('sleepDayStart1').value || '22:30';
+      var en = el('sleepDayEnd1').value || '07:00';
+      var weeknights = [0, 1, 2, 3, 4]; // Sun–Thu nights
+      for (var i = 0; i < weeknights.length; i++) {
+        var idx = weeknights[i];
+        el('sleepDayEn' + idx).checked = on;
+        el('sleepDayStart' + idx).value = st;
+        el('sleepDayEnd' + idx).value = en;
+        syncSleepDayRowState(idx);
+      }
+      schedulePush();
+    });
+
+    el('copyWeekendBtn').addEventListener('click', function () {
+      el('sleepDayEn6').checked = el('sleepDayEn5').checked;
+      el('sleepDayStart6').value = el('sleepDayStart5').value || '22:30';
+      el('sleepDayEnd6').value = el('sleepDayEnd5').value || '07:00';
+      syncSleepDayRowState(6);
+      schedulePush();
+    });
+
+    el('pageCal').addEventListener('change', function () { syncVisibility(); schedulePush(); });
+    el('pageWeather').addEventListener('change', function () { syncVisibility(); schedulePush(); });
+    el('pageFlick').addEventListener('change', schedulePush);
+    el('pageTimeout').addEventListener('change', schedulePush);
+    el('btVibe').addEventListener('change', schedulePush);
+
     el('resetBtn').addEventListener('click', function () {
+      if (!resetConfirmArmed) {
+        resetConfirmArmed = true;
+        var btn = el('resetBtn');
+        btn.textContent = 'Tap again to confirm reset';
+        btn.className = 'danger-btn confirming';
+        el('resetConfirmHint').className = 'hint';
+        resetConfirmTimer = setTimeout(disarmResetConfirm, 4000);
+        return;
+      }
+      disarmResetConfirm();
       if (!ready || !window.Pebble) return;
+      setBadge('Resetting…', '');
       Pebble.sendMessage('pkjs', { type: 'resetDefaults' }).then(function (state) {
+        if (!state || state.error || !state.settings) {
+          setBadge('Error', 'danger');
+          el('status').textContent = 'Could not reset settings.';
+          return;
+        }
+        el('colorShadingDetails').open = false;
         applyState(state);
-        el('liveBadge').textContent = 'Reset';
-        el('status').textContent = 'Restored default settings.';
+        setBadge('Reset', 'ok');
+        el('status').textContent = formatLiveStatus('Restored default settings');
+      }, function () {
+        setBadge('Error', 'danger');
+        el('status').textContent = 'Could not reach watchface.';
       });
     });
 
@@ -714,22 +1503,22 @@
             setTimeout(function () { loadInitialState(retriesLeft - 1); }, 500);
             return;
           }
-          el('liveBadge').textContent = 'Offline';
+          setBadge('Offline', 'danger');
           el('status').textContent = 'Could not load settings from watchface. Reopen settings to retry.';
           return;
         }
         if (applyState(state)) {
           ready = true;
           el('controls').disabled = false;
-          el('liveBadge').textContent = 'Live';
-          el('status').textContent = 'Changes apply to your watch immediately.';
+          setBadge('Live', 'ok');
+          el('status').textContent = formatLiveStatus('Changes apply to your watch immediately');
         }
       }, function () {
         if (retriesLeft > 0) {
           setTimeout(function () { loadInitialState(retriesLeft - 1); }, 500);
           return;
         }
-        el('liveBadge').textContent = 'Offline';
+        setBadge('Offline', 'danger');
         el('status').textContent = 'Waiting for watchface connection…';
       });
     }
@@ -740,8 +1529,10 @@
         loadInitialState(3);
       });
     } else {
-      el('liveBadge').textContent = 'Preview';
-      el('status').textContent = 'Open this page from the Pebble mobile app to sync settings.';
+      // Allow interactive UI preview outside the Pebble companion app (pushSettings stays a no-op)
+      el('controls').disabled = false;
+      setBadge('Preview', 'muted');
+      el('status').textContent = 'Preview mode — open from the Pebble app to sync settings.';
     }
   </script>
 </body>
